@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="THE W Architecture & Design — Architecture, Design Intérieur, Design Extérieur, Landscape et Visualisation 3D. Demande de devis en ligne.">
+  <meta name="theme-color" content="#1C1C1C">
+  <meta property="og:title" content="THE W Architecture & Design">
+  <meta property="og:description" content="Architecture • Interior Design • Landscape • 3D Visualization">
+  <title>THE W Architecture & Design</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%231C1C1C'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia,serif' font-size='28' fill='%23FBF6F2'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,300&family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- NAV -->
+  <nav class="nav" id="nav">
+    <div class="nav-inner">
+      <button type="button" class="nav-logo" onclick="goPage('home')" aria-label="Accueil THE W">
+        <img id="nav-logo-img" src="https://i.imgur.com/RcU4nUC.jpeg" alt="THE W">
+        <span>THE W</span>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="#home" data-p="home" class="on">Accueil</a></li>
+        <li><a href="#about" data-p="about">À Propos</a></li>
+        <li><a href="#services" data-p="services">Services</a></li>
+        <li><a href="#portfolio" data-p="portfolio">Portfolio</a></li>
+        <li><a href="#contact" data-p="contact">Contact</a></li>
+        <li><a href="#devis" data-p="devis" class="nav-cta-btn">Demander un devis</a></li>
+      </ul>
+      <button type="button" class="mob-toggle" id="mob-toggle" aria-label="Menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- HOME PAGE -->
+  <div class="page on" id="page-home">
+    <section class="hero" id="hero-sec"></section>
+
+    <section class="stats-bar">
+      <div class="stats-grid">
+        <div class="stat-item"><strong>06</strong><span>Expertises dédiées</span></div>
+        <div class="stat-item"><strong>07</strong><span>Étapes structurées</span></div>
+        <div class="stat-item"><strong>3D</strong><span>Rendus photoréalistes</span></div>
+        <div class="stat-item"><strong>100%</strong><span>Accompagnement en ligne</span></div>
+      </div>
+    </section>
+
+    <section class="sec-pad" id="home-srv">
+      <div class="container">
+        <span class="sec-label rv">Expertise</span>
+        <h2 class="sec-title rv">Nos Services</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="srv-grid" id="home-srv-grid"></div>
+        <div style="text-align:center;margin-top:2.5rem" class="rv">
+          <button type="button" class="btn btn-dark btn-sm" onclick="goPage('services')">Voir tous nos services</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec-pad" style="padding-top:0">
+      <div class="container">
+        <div class="brief-banner rv">
+          <div class="ar-copy">
+            <h3>ابدأ مشروعك عبر استمارة تحديد الطلب</h3>
+            <p>أجب عن بضعة أسئلة مختصرة لتعريفنا بمشروعك واحتياجاتك الأولية، وسنوجّهك نحو الخدمة الأنسب ونُعدّ لك عرض سعر دقيق.</p>
+            <div class="brief-badges">
+              <span class="brief-badge">6 خطوات بسيطة</span>
+              <span class="brief-badge">حفظ تلقائي للمسودة</span>
+              <span class="brief-badge">إرسال فوري عبر WhatsApp أو Email</span>
+            </div>
+          </div>
+          <div class="brief-banner-actions">
+            <button type="button" class="btn btn-primary" onclick="goPage('devis')">Remplir le formulaire</button>
+            <button type="button" class="btn btn-outline" onclick="openWA()">Discussion directe WhatsApp</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec-pad" style="background:var(--beige)" id="home-why">
+      <div class="container">
+        <span class="sec-label rv">Pourquoi nous</span>
+        <h2 class="sec-title rv">Pourquoi choisir THE W ?</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="why-grid" id="why-grid"></div>
+      </div>
+    </section>
+
+    <section class="sec-pad" id="home-process">
+      <div class="container">
+        <span class="sec-label rv">Notre méthode</span>
+        <h2 class="sec-title rv">Comment nous travaillons</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="process-steps" id="process-steps"></div>
+      </div>
+    </section>
+
+    <section class="sec-pad" style="background:var(--beige)" id="home-portfolio">
+      <div class="container">
+        <div class="portfolio-soon rv" id="portfolio-block"></div>
+      </div>
+    </section>
+
+    <section class="sec-pad" id="home-test">
+      <div class="container">
+        <span class="sec-label rv">Témoignages</span>
+        <h2 class="sec-title rv">Ce que disent nos clients</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="test-grid" id="test-grid"></div>
+      </div>
+    </section>
+
+    <section class="sec-pad" style="background:var(--beige)" id="home-faq">
+      <div class="container">
+        <span class="sec-label rv">FAQ</span>
+        <h2 class="sec-title rv">Questions Fréquentes</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="faq-list" id="faq-list"></div>
+      </div>
+    </section>
+
+    <section class="cta-sec">
+      <h2 class="rv">Prêt à concrétiser votre projet ?</h2>
+      <p class="rv">Remplissez notre questionnaire rapide pour recevoir une proposition personnalisée.</p>
+      <div class="cta-btns rv">
+        <button type="button" class="btn btn-primary" onclick="goPage('devis')">Demander un devis</button>
+        <button type="button" class="btn btn-wa" onclick="openWA()"><span id="cta-wa-ic"></span>WhatsApp</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ABOUT PAGE -->
+  <div class="page" id="page-about">
+    <div class="page-hero"><h1>À Propos</h1><p>Découvrez THE W Architecture & Design.</p></div>
+    <section class="sec-pad">
+      <div class="container" style="max-width:860px">
+        <div id="about-text" class="rv"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2rem;margin-top:2.5rem" id="mv-grid"></div>
+      </div>
+    </section>
+    <section class="sec-pad" style="background:var(--beige)">
+      <div class="container">
+        <span class="sec-label rv">Notre ADN</span>
+        <h2 class="sec-title rv">Nos Valeurs</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="val-grid" id="val-grid"></div>
+        <div style="text-align:center;margin-top:2.2rem" class="rv"><div class="kw-pills" id="kw-pills"></div></div>
+      </div>
+    </section>
+    <section class="sec-pad">
+      <div class="container">
+        <span class="sec-label rv">Charte Graphique</span>
+        <h2 class="sec-title rv">Notre Identité Visuelle</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="brand-grid" id="brand-grid"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:3rem;align-items:start" id="identity-bottom"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- SERVICES PAGE -->
+  <div class="page" id="page-services">
+    <div class="page-hero"><h1>Nos Services</h1><p>Une gamme complète de services pour tous vos projets architecturaux.</p></div>
+    <section class="sec-pad"><div class="container"><div class="srv-grid" id="all-srv-grid"></div></div></section>
+    <section class="sec-pad" style="background:var(--beige)">
+      <div class="container">
+        <span class="sec-label rv">Offres complètes</span>
+        <h2 class="sec-title rv">Nos Packs</h2>
+        <div class="sec-rule rv"><span></span></div>
+        <div class="packs-grid" id="packs-grid"></div>
+      </div>
+    </section>
+    <section class="cta-sec">
+      <h2>Besoin d'un devis personnalisé ?</h2>
+      <p>Chaque projet est unique. Décrivez vos besoins via notre formulaire structuré.</p>
+      <div class="cta-btns">
+        <button type="button" class="btn btn-primary" onclick="goPage('devis')">Remplir le formulaire</button>
+        <button type="button" class="btn btn-wa" onclick="openWA()"><span class="wa-ic-slot"></span>WhatsApp</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- PORTFOLIO PAGE -->
+  <div class="page" id="page-portfolio">
+    <div class="page-hero"><h1>Portfolio</h1><p>Découvrez nos réalisations architecturales.</p></div>
+    <section class="sec-pad">
+      <div class="container">
+        <div class="portfolio-soon rv">
+          <div class="icon-big">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <h2>Nos projets arrivent bientôt</h2>
+          <p>Nous préparons actuellement une sélection de nos meilleures réalisations. Revenez prochainement ou décrivez-nous votre projet dès maintenant.</p>
+          <div style="display:flex;gap:.8rem;justify-content:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-dark" onclick="goPage('devis')">Demander un devis</button>
+            <button type="button" class="btn btn-outline-dark" onclick="openWA()">Contactez-nous</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- DEVIS / QUESTIONNAIRE PAGE -->
+  <div class="page" id="page-devis">
+    <div class="page-hero">
+      <h1>Demande de Service</h1>
+      <p>Formulaire général de demande de service</p>
+      <div class="ar-sub">استمارة استقبال وتحديد طلب العميل</div>
+    </div>
+    <section class="devis-wrap">
+      <div class="container">
+        <div class="devis-shell" id="devis-shell"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- CONTACT PAGE -->
+  <div class="page" id="page-contact">
+    <div class="page-hero"><h1>Contact</h1><p>Restons en contact. Nous sommes à votre écoute.</p></div>
+    <section class="sec-pad">
+      <div class="container">
+        <div class="contact-grid">
+          <div class="rv">
+            <h3 style="font-size:1.1rem;margin-bottom:.25rem">Envoyez-nous un message rapide</h3>
+            <p style="font-size:.82rem;color:var(--taupe-dark);margin-bottom:1.5rem">Pour un projet détaillé, <a href="#devis" style="text-decoration:underline;font-weight:600" onclick="goPage('devis');return false">utilisez notre استمارة الطلب</a>.</p>
+            <form id="quick-contact-form" onsubmit="handleContactSubmit(event)">
+              <div class="fr">
+                <div class="form-group"><label for="cf-name">Nom complet *</label><input id="cf-name" placeholder="Votre nom" required></div>
+                <div class="form-group"><label for="cf-email">Email</label><input id="cf-email" type="email" placeholder="votre@email.com"></div>
+              </div>
+              <div class="form-group"><label for="cf-phone">Téléphone / WhatsApp</label><input id="cf-phone" type="tel" placeholder="+213 ..."></div>
+              <div class="form-group"><label for="cf-subj">Sujet</label><input id="cf-subj" placeholder="Objet de votre message"></div>
+              <div class="form-group"><label for="cf-msg">Message *</label><textarea id="cf-msg" placeholder="Décrivez votre projet..." required></textarea></div>
+              <button type="submit" class="btn btn-wa" style="width:100%"><span class="wa-ic-slot"></span>Envoyer via WhatsApp</button>
+            </form>
+          </div>
+          <div class="contact-info-card rv rv1" id="contact-info"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="footer" id="footer"></footer>
+
+  <!-- WHATSAPP FLOAT -->
+  <a class="wa-float" id="wa-float" href="#" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"></a>
+
+  <!-- ADMIN OVERLAY (Hidden, accessible via #admin) -->
+  <div id="adm-overlay">
+    <div id="a-login" class="adm-login">
+      <div class="login-box">
+        <h2>Administration</h2>
+        <p class="sub">THE W Architecture & Design</p>
+        <input type="password" id="pw-in" placeholder="Mot de passe" autocomplete="off">
+        <button type="button" class="lbtn" id="pw-btn">Connexion</button>
+        <div class="login-err" id="pw-err">Mot de passe incorrect</div>
+      </div>
+    </div>
+    <div id="a-dash" class="adm-dash">
+      <button type="button" class="mob-menu" id="mob-menu" aria-label="Menu Admin">☰</button>
+      <div class="adm-backdrop" id="adm-backdrop"></div>
+      <aside class="adm-side" id="a-side">
+        <div class="brand"><h3>THE W</h3><p>Admin Panel</p></div>
+        <ul class="side-nav" id="s-nav"></ul>
+      </aside>
+      <main class="adm-main" id="a-main"></main>
+    </div>
+  </div>
+
+  <script src="data/defaults.js"></script>
+  <script src="js/devis.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
