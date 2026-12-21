@@ -25,7 +25,8 @@ const ADM_IC = {
   copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  refresh: '<svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>'
+  refresh: '<svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>',
+  receipt: '<svg viewBox="0 0 24 24"><path d="M4 2v20l3-2 2 2 3-2 3 2 2-2 3 2V2l-3 2-2-2-3 2-3-2-2 2-3-2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>'
 };
 
 const ICON_OPTIONS = [
@@ -49,7 +50,8 @@ const NAV_GROUPS = [
   {
     title: 'إدارة الطلبات',
     items: [
-      { id: 'req', label: 'الطلبات الواردة', sub: 'إدارة استمارات العملاء والمرفقات', icon: 'inbox' }
+      { id: 'req', label: 'الطلبات الواردة', sub: 'إدارة استمارات العملاء والمرفقات', icon: 'inbox' },
+      { id: 'inv', label: 'حساب الفواتير', sub: 'حاسبة عروض الأسعار والفواتير (B2C / B2B)', icon: 'receipt' }
     ]
   },
   {
@@ -732,6 +734,7 @@ function renderReqCardsHTML(list) {
           </div>` : `<div style="font-size:.8rem;color:#7C7368;margin-bottom:.85rem">توفر الوثائق: ${esc(r.hasDocs)} — لا توجد مرفقات مرفوعة</div>`}
         <div class="req-actions">
           <a class="adm-btn adm-btn-wa adm-btn-sm" href="https://wa.me/${formatClientWA(r.phone)}?text=${encodeURIComponent(`مرحباً ${r.fullName}، معكم فريق THE W Architecture & Design بخصوص طلبكم رقم ${code}.`)}" target="_blank" rel="noopener noreferrer">رد عبر WhatsApp</a>
+          <button type="button" class="adm-btn adm-btn-gold adm-btn-sm" data-id="${esc(r.docId)}" onclick="openInvoiceFromRequest(this.dataset.id)">${ADM_IC.receipt}<span>إنشاء فاتورة</span></button>
           <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" data-id="${esc(r.docId)}" onclick="copyReqById(this.dataset.id)">${ADM_IC.copy}<span>نسخ الملخص</span></button>
           <button type="button" class="adm-btn adm-btn-danger adm-btn-sm" data-id="${esc(r.docId)}" onclick="deleteReqById(this.dataset.id)">${ADM_IC.trash}<span>حذف</span></button>
         </div>
@@ -925,6 +928,7 @@ function goSec(id) {
 
   const S = {
     req: () => renderRequestsSec(),
+    inv: () => renderInvoiceSection(),
 
     gen: () => `
       ${localBanner}
