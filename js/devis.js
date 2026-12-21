@@ -2,6 +2,16 @@ const MAX_UPLOAD_FILES = 10;
 const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_EXT_RE = /\.(pdf|jpg|jpeg|png|webp|dwg|dxf|zip|rar|doc|docx)$/i;
 
+function _dt(key, vars = null) {
+  return typeof twUI === 'function' ? twUI(key, vars) : key;
+}
+function _dOpt(val) {
+  return typeof twOptLabel === 'function' ? twOptLabel(val) : String(val ?? '');
+}
+function _dLang() {
+  return typeof getLang === 'function' ? getLang() : 'fr';
+}
+
 function blankDraft() {
   return {
     step: 1,
@@ -58,11 +68,12 @@ function goDevisWithService(svc) {
   formState.step = 1;
   submitErrorMsg = '';
   goPage('devis');
-  toast('تم تحديد الخدمة تلقائياً في الخطوة 3 — أكمل بياناتك');
+  toast(_dt('devis.preselected'));
 }
 
-function optLabelHTML(label) {
-  return isLatinOption(label) ? `<span class="opt-fr">${esc(label)}</span>` : `<span>${esc(label)}</span>`;
+function optLabelHTML(rawOpt) {
+  const txt = _dOpt(rawOpt);
+  return isLatinOption(txt) ? `<span class="opt-fr">${esc(txt)}</span>` : `<span>${esc(txt)}</span>`;
 }
 
 function renderRadioGroup(field, options, cols3 = false) {
@@ -98,30 +109,30 @@ function renderDevis() {
     return;
   }
 
-  const cur = DEVIS_STEPS[formState.step - 1];
-  const pct = Math.round((formState.step / 6) * 100);
+  const stepNum = formState.step;
+  const pct = Math.round((stepNum / 6) * 100);
   const hasDraftContent = Boolean(formState.fullName || formState.phone || formState.services.length || formState.description);
+  const curTitle = _dt(`devis.s${stepNum}.t`);
+  const subLabel = _dLang() === 'ar' ? (DEVIS_STEPS[stepNum - 1]?.fr || '') : `0${stepNum} / 06`;
 
   shell.innerHTML = `
     <div class="devis-head">
       <div class="devis-head-top">
         <div>
           <span class="devis-brand-tag">THE W – ARCHITECTURE & DESIGN</span>
-          <h2>استمارة استقبال وتحديد طلب العميل</h2>
-          <span class="fr-title">Formulaire général de demande de service</span>
+          <h2>${esc(_dt('devis.title'))}</h2>
+          <span class="fr-title">${esc(_dt('devis.subTitle'))}</span>
         </div>
-        ${hasDraftContent ? '<span class="devis-draft-badge">مسودة محفوظة تلقائياً</span>' : ''}
+        ${hasDraftContent ? `<span class="devis-draft-badge">${esc(_dt('devis.draft'))}</span>` : ''}
       </div>
-      <div class="devis-intro">
-        مرحباً بكم في <strong>THE W – Architecture & Design</strong>.<br>
-        هذه الاستمارة مخصصة للتعرف على طلبكم ومشروعكم، وفهم احتياجاتكم الأولية حتى نتمكن من توجيهكم نحو الخدمة المناسبة وإعداد عرض يتناسب مع طبيعة طلبكم. يرجى الإجابة عن الأسئلة التالية باختصار.
-      </div>
+      <div class="devis-intro">${_dt('devis.intro')}</div>
       <div class="devis-stepper">
         ${DEVIS_STEPS.map(s => {
-          const cls = s.id === formState.step ? 'active' : (s.id < formState.step ? 'done' : '');
-          return `<button type="button" class="step-dot ${cls}" ${isSubmittingDevis ? 'disabled' : ''} onclick="jumpStep(${s.id})" aria-label="الخطوة ${s.id}: ${esc(s.ar)}">
-            <span class="num">${s.id < formState.step ? '✓' : s.id}</span>
-            <span class="lbl">${esc(s.short)}</span>
+          const cls = s.id === stepNum ? 'active' : (s.id < stepNum ? 'done' : '');
+          const shortLbl = _dt(`devis.s${s.id}.short`);
+          return `<button type="button" class="step-dot ${cls}" ${isSubmittingDevis ? 'disabled' : ''} onclick="jumpStep(${s.id})" aria-label="${esc(shortLbl)}">
+            <span class="num">${s.id < stepNum ? '✓' : s.id}</span>
+            <span class="lbl">${esc(shortLbl)}</span>
           </button>`;
         }).join('')}
       </div>
@@ -129,111 +140,114 @@ function renderDevis() {
     </div>
     <div class="devis-body">
       <div class="devis-step-header">
-        <h3>${cur.id}. ${esc(cur.ar)}</h3>
-        <span>${cur.id}. ${esc(cur.fr)}</span>
+        <h3>${stepNum}. ${esc(curTitle)}</h3>
+        <span>${esc(subLabel)}</span>
       </div>
-      ${renderStepFields(formState.step)}
+      ${renderStepFields(stepNum)}
       <div id="dq-upload-status"></div>
     </div>
     ${submitErrorMsg ? `
       <div class="submit-err-box">
-        <strong>تعذر إكمال الإرسال</strong>
+        <strong>${esc(_dt('devis.errHead'))}</strong>
         <p>${esc(submitErrorMsg)}</p>
         <div class="submit-err-actions">
-          <button type="button" class="btn btn-dark" onclick="submitDevis(false)">إعادة المحاولة</button>
-          ${selectedFiles.length ? `<button type="button" class="btn btn-outline-dark" onclick="submitDevis(true)">إرسال الطلب بدون ملفات (وإرسالها عبر WhatsApp لاحقاً)</button>` : ''}
+          <button type="button" class="btn btn-dark" onclick="submitDevis(false)">${esc(_dt('devis.retry'))}</button>
+          ${selectedFiles.length ? `<button type="button" class="btn btn-outline-dark" onclick="submitDevis(true)">${esc(_dt('devis.sendNoFiles'))}</button>` : ''}
         </div>
       </div>` : ''}
     <div class="devis-foot">
       <div>
-        ${formState.step > 1
-          ? `<button type="button" class="btn btn-outline-dark" ${isSubmittingDevis ? 'disabled' : ''} onclick="prevStep()">→ السابق</button>`
-          : `<button type="button" class="text-link-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="resetDevis()">مسح الإجابات</button>`}
+        ${stepNum > 1
+          ? `<button type="button" class="btn btn-outline-dark" ${isSubmittingDevis ? 'disabled' : ''} onclick="prevStep()">${esc(_dt('devis.prev'))}</button>`
+          : `<button type="button" class="text-link-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="resetDevis()">${esc(_dt('devis.clear'))}</button>`}
       </div>
-      <div class="devis-step-count">الخطوة ${formState.step} من 6</div>
+      <div class="devis-step-count">${esc(_dt('devis.stepOf', { cur: stepNum }))}</div>
       <div>
-        ${formState.step < 6
-          ? `<button type="button" class="btn btn-dark" onclick="nextStep()">التالي ←</button>`
-          : `<button type="button" class="btn btn-taupe" id="dq-submit-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="submitDevis(false)">${isSubmittingDevis ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب ✓'}</button>`}
+        ${stepNum < 6
+          ? `<button type="button" class="btn btn-dark" onclick="nextStep()">${esc(_dt('devis.next'))}</button>`
+          : `<button type="button" class="btn btn-taupe" id="dq-submit-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="submitDevis(false)">${esc(isSubmittingDevis ? _dt('devis.submitting') : _dt('devis.submit'))}</button>`}
       </div>
     </div>`;
 
-  if (formState.step === 4) bindDropzone();
+  if (stepNum === 4) bindDropzone();
 }
 
 function renderStepFields(step) {
+  const isAr = _dLang() === 'ar';
+  const alignTel = isAr ? 'text-align:right' : 'text-align:left';
+
   if (step === 1) {
     return `
       <div class="dq-row-2">
         <div class="dq-field" id="f-fullName">
-          <label class="dq-label" for="i-fullName"><span class="dq-num">1</span> ما الاسم الكامل؟ <span class="dq-req">*</span></label>
-          <input id="i-fullName" class="dq-input" placeholder="مثال: أحمد بن علي" value="${esc(formState.fullName)}" oninput="setVal('fullName', this.value)">
-          <div class="dq-err">يرجى إدخال الاسم الكامل.</div>
+          <label class="dq-label" for="i-fullName"><span class="dq-num">1</span> ${esc(_dt('devis.q1'))} <span class="dq-req">*</span></label>
+          <input id="i-fullName" class="dq-input" placeholder="${esc(_dt('devis.q1.ph'))}" value="${esc(formState.fullName)}" oninput="setVal('fullName', this.value)">
+          <div class="dq-err">${esc(_dt('devis.q1.err'))}</div>
         </div>
         <div class="dq-field" id="f-phone">
-          <label class="dq-label" for="i-phone"><span class="dq-num">2</span> ما رقم الهاتف أو <span class="opt-fr" dir="ltr">WhatsApp</span>؟ <span class="dq-req">*</span></label>
-          <input id="i-phone" class="dq-input" type="tel" dir="ltr" style="text-align:right" placeholder="+213 ..." value="${esc(formState.phone)}" oninput="setVal('phone', this.value)">
-          <div class="dq-err">يرجى إدخال رقم هاتف أو WhatsApp صالح.</div>
+          <label class="dq-label" for="i-phone"><span class="dq-num">2</span> ${esc(_dt('devis.q2'))} <span class="dq-req">*</span></label>
+          <input id="i-phone" class="dq-input" type="tel" dir="ltr" style="${alignTel}" placeholder="${esc(_dt('devis.q2.ph'))}" value="${esc(formState.phone)}" oninput="setVal('phone', this.value)">
+          <div class="dq-err">${esc(_dt('devis.q2.err'))}</div>
         </div>
       </div>
       <div class="dq-field" id="f-email">
-        <label class="dq-label" for="i-email"><span class="dq-num">3</span> ما البريد الإلكتروني؟ <span class="dq-opt">(اختياري)</span></label>
-        <input id="i-email" class="dq-input" type="email" dir="ltr" style="text-align:right" placeholder="name@email.com" value="${esc(formState.email)}" oninput="setVal('email', this.value)">
-        <div class="dq-err">صيغة البريد الإلكتروني غير صحيحة.</div>
+        <label class="dq-label" for="i-email"><span class="dq-num">3</span> ${esc(_dt('devis.q3'))} <span class="dq-opt">${esc(_dt('devis.opt'))}</span></label>
+        <input id="i-email" class="dq-input" type="email" dir="ltr" style="${alignTel}" placeholder="${esc(_dt('devis.q3.ph'))}" value="${esc(formState.email)}" oninput="setVal('email', this.value)">
+        <div class="dq-err">${esc(_dt('devis.q3.err'))}</div>
       </div>
       <div class="dq-field" id="f-clientRole">
-        <div class="dq-label"><span class="dq-num">4</span> ما صفتكم بالنسبة للمشروع؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">4</span> ${esc(_dt('devis.q4'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('clientRole', DEVIS_OPTIONS.roles)}
         <div class="opt-conditional ${formState.clientRole === 'أخرى' ? 'show' : ''}" id="cond-clientRole">
-          <input class="dq-input" placeholder="يرجى توضيح صفتكم بالنسبة للمشروع..." value="${esc(formState.clientRoleOther)}" oninput="setVal('clientRoleOther', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q4.otherPh'))}" value="${esc(formState.clientRoleOther)}" oninput="setVal('clientRoleOther', this.value)">
         </div>
-        <div class="dq-err">يرجى اختيار صفتكم بالنسبة للمشروع.</div>
+        <div class="dq-err">${esc(_dt('devis.q4.err'))}</div>
       </div>`;
   }
 
   if (step === 2) {
     return `
       <div class="dq-field" id="f-projectType">
-        <div class="dq-label"><span class="dq-num">5</span> ما نوع المشروع؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">5</span> ${esc(_dt('devis.q5'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('projectType', DEVIS_OPTIONS.projectTypes, true)}
         <div class="opt-conditional ${formState.projectType === 'Autre' ? 'show' : ''}" id="cond-projectType">
-          <input class="dq-input" placeholder="يرجى تحديد نوع المشروع..." value="${esc(formState.projectTypeOther)}" oninput="setVal('projectTypeOther', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q5.otherPh'))}" value="${esc(formState.projectTypeOther)}" oninput="setVal('projectTypeOther', this.value)">
         </div>
-        <div class="dq-err">يرجى اختيار نوع المشروع.</div>
+        <div class="dq-err">${esc(_dt('devis.q5.err'))}</div>
       </div>
       <div class="dq-field" id="f-location">
-        <div class="dq-label"><span class="dq-num">6</span> أين يقع المشروع؟ <span class="dq-opt">(الدولة، الولاية، البلدية)</span> <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">6</span> ${esc(_dt('devis.q6'))} <span class="dq-req">*</span></div>
         <div class="dq-row-3">
-          <input class="dq-input" placeholder="الدولة (مثال: الجزائر)" value="${esc(formState.country)}" oninput="setVal('country', this.value)">
-          <input class="dq-input" placeholder="الولاية / المدينة" value="${esc(formState.wilaya)}" oninput="setVal('wilaya', this.value)">
-          <input class="dq-input" placeholder="البلدية (اختياري)" value="${esc(formState.commune)}" oninput="setVal('commune', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q6.country'))}" value="${esc(formState.country)}" oninput="setVal('country', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q6.wilaya'))}" value="${esc(formState.wilaya)}" oninput="setVal('wilaya', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q6.commune'))}" value="${esc(formState.commune)}" oninput="setVal('commune', this.value)">
         </div>
-        <div class="dq-err">يرجى تحديد الدولة والولاية على الأقل.</div>
+        <div class="dq-err">${esc(_dt('devis.q6.err'))}</div>
       </div>
       <div class="dq-field" id="f-projectStatus">
-        <div class="dq-label"><span class="dq-num">7</span> ما الوضعية الحالية للمشروع؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">7</span> ${esc(_dt('devis.q7'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('projectStatus', DEVIS_OPTIONS.statuses)}
-        <div class="dq-err">يرجى تحديد الوضعية الحالية للمشروع.</div>
+        <div class="dq-err">${esc(_dt('devis.q7.err'))}</div>
       </div>`;
   }
 
   if (step === 3) {
     return `
       <div class="dq-field" id="f-services">
-        <div class="dq-label"><span class="dq-num">8</span> ما الخدمة التي تحتاجون إليها؟ <span class="dq-opt">(يمكن اختيار أكثر من خدمة)</span> <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">8</span> ${esc(_dt('devis.q8'))} <span class="dq-opt">${esc(_dt('devis.multi'))}</span> <span class="dq-req">*</span></div>
         ${renderMultiGroup('services', DEVIS_OPTIONS.services)}
-        <div class="dq-err">يرجى اختيار خدمة واحدة على الأقل (أو "لا أعرف، أحتاج إلى توجيه").</div>
+        <div class="dq-err">${esc(_dt('devis.q8.err'))}</div>
       </div>
       <div class="dq-field" id="f-serviceScope">
-        <div class="dq-label"><span class="dq-num">9</span> هل تحتاجون إلى خدمة واحدة أم عدة خدمات؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">9</span> ${esc(_dt('devis.q9'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('serviceScope', DEVIS_OPTIONS.scopes)}
-        <div class="dq-err">يرجى تحديد نطاق الخدمات المطلوبة.</div>
+        <div class="dq-err">${esc(_dt('devis.q9.err'))}</div>
       </div>
       <div class="dq-field" id="f-description">
-        <label class="dq-label" for="i-desc"><span class="dq-num">10</span> اشرحوا لنا باختصار طلبكم: ماذا تريدون إنجازه أو ما المشكلة التي ترغبون في حلها؟ <span class="dq-req">*</span></label>
-        <textarea id="i-desc" class="dq-textarea" maxlength="1500" placeholder="اكتبوا نبذة مختصرة عن المساحة، الفكرة، الأسلوب المفضل، أو المشكلة المراد حلها..." oninput="setVal('description', this.value);document.getElementById('desc-count').textContent=this.value.length+' / 1500'">${esc(formState.description)}</textarea>
+        <label class="dq-label" for="i-desc"><span class="dq-num">10</span> ${esc(_dt('devis.q10'))} <span class="dq-req">*</span></label>
+        <textarea id="i-desc" class="dq-textarea" maxlength="1500" placeholder="${esc(_dt('devis.q10.ph'))}" oninput="setVal('description', this.value);document.getElementById('desc-count').textContent=this.value.length+' / 1500'">${esc(formState.description)}</textarea>
         <div class="dq-char" id="desc-count">${formState.description.length} / 1500</div>
-        <div class="dq-err">يرجى كتابة شرح مختصر عن طلبكم (10 أحرف على الأقل).</div>
+        <div class="dq-err">${esc(_dt('devis.q10.err'))}</div>
       </div>`;
   }
 
@@ -241,63 +255,57 @@ function renderStepFields(step) {
     const canUpload = Boolean(window.TWFirebase?.isStorageConfigured());
     return `
       <div class="dq-field" id="f-hasDocs">
-        <div class="dq-label"><span class="dq-num">11</span> هل تتوفر لديكم مخططات أو صور أو وثائق متعلقة بالمشروع؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">11</span> ${esc(_dt('devis.q11'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('hasDocs', DEVIS_OPTIONS.hasDocs, true)}
-        <div class="dq-err">يرجى اختيار إحدى الإجابات.</div>
+        <div class="dq-err">${esc(_dt('devis.q11.err'))}</div>
       </div>
       <div class="dq-field">
-        <div class="dq-label"><span class="dq-num">12</span> يمكنكم إرفاق الملفات أو الصور المتوفرة لديكم، أو إرسالها لاحقاً <span class="dq-opt">(اختياري)</span></div>
+        <div class="dq-label"><span class="dq-num">12</span> ${esc(_dt('devis.q12'))} <span class="dq-opt">${esc(_dt('devis.opt'))}</span></div>
         <div class="dropzone" id="dq-dropzone" tabindex="0" role="button" onclick="document.getElementById('dq-file-input').click()">
           ${SVG.upload}
-          <p>اضغط لاختيار الملفات أو اسحبها وأفلتها هنا</p>
-          <small>PDF, JPG, PNG, WEBP, DWG, DXF, ZIP, RAR, DOC — حتى ${MAX_UPLOAD_FILES} ملفات (${formatBytes(MAX_FILE_SIZE_BYTES)} لكل ملف)</small>
+          <p>${esc(_dt('devis.dropTitle'))}</p>
+          <small>${esc(_dt('devis.dropSub', { max: MAX_UPLOAD_FILES, size: formatBytes(MAX_FILE_SIZE_BYTES) }))}</small>
           <input type="file" id="dq-file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dwg,.dxf,.zip,.rar,.doc,.docx" style="display:none" onchange="addFiles(this.files);this.value=''">
         </div>
         <div class="file-list" id="dq-file-list">${renderFileList()}</div>
-        <div class="file-note">
-          ${canUpload
-            ? 'تُرفع الملفات تلقائياً عند الضغط على <strong>تأكيد وإرسال الطلب</strong> في الخطوة الأخيرة (يرجى عدم تحديث الصفحة قبل إتمام الإرسال).'
-            : 'تُحفظ أسماء الملفات المختارة ضمن ملخص طلبك لتتمكن من إرسالها مباشرة عبر WhatsApp أو البريد الإلكتروني بعد التأكيد.'}
-        </div>
+        <div class="file-note">${canUpload ? _dt('devis.fileNoteUp') : _dt('devis.fileNoteMan')}</div>
       </div>`;
   }
 
   if (step === 5) {
     return `
       <div class="dq-field" id="f-startWhen">
-        <div class="dq-label"><span class="dq-num">13</span> متى ترغبون في بدء الخدمة؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">13</span> ${esc(_dt('devis.q13'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('startWhen', DEVIS_OPTIONS.startWhen)}
-        <div class="dq-err">يرجى اختيار التوقيت المناسب لبدء الخدمة.</div>
+        <div class="dq-err">${esc(_dt('devis.q13.err'))}</div>
       </div>
       <div class="dq-field" id="f-hasDeadline">
-        <div class="dq-label"><span class="dq-num">14</span> هل لديكم أجل محدد لإنهاء الخدمة؟ <span class="dq-req">*</span></div>
+        <div class="dq-label"><span class="dq-num">14</span> ${esc(_dt('devis.q14'))} <span class="dq-req">*</span></div>
         ${renderRadioGroup('hasDeadline', DEVIS_OPTIONS.hasDeadline, true)}
         <div class="opt-conditional ${formState.hasDeadline === 'نعم' ? 'show' : ''}" id="cond-hasDeadline">
-          <input class="dq-input" placeholder="مثال: قبل نهاية شهر جوان 2027 أو خلال 3 أسابيع..." value="${esc(formState.deadlineDetails)}" oninput="setVal('deadlineDetails', this.value)">
+          <input class="dq-input" placeholder="${esc(_dt('devis.q14.ph'))}" value="${esc(formState.deadlineDetails)}" oninput="setVal('deadlineDetails', this.value)">
         </div>
-        <div class="dq-err">يرجى تحديد ما إذا كان لديكم أجل محدد.</div>
+        <div class="dq-err">${esc(_dt('devis.q14.err'))}</div>
       </div>`;
   }
 
   const canUpload = Boolean(window.TWFirebase?.isStorageConfigured());
   return `
     <div class="dq-field" id="f-commPref">
-      <div class="dq-label"><span class="dq-num">15</span> ما وسيلة التواصل المفضلة لديكم؟ <span class="dq-req">*</span></div>
+      <div class="dq-label"><span class="dq-num">15</span> ${esc(_dt('devis.q15'))} <span class="dq-req">*</span></div>
       ${renderRadioGroup('commPref', DEVIS_OPTIONS.commPrefs, true)}
-      <div class="dq-err">يرجى اختيار وسيلة التواصل المفضلة.</div>
+      <div class="dq-err">${esc(_dt('devis.q15.err'))}</div>
     </div>
     <div class="dq-field" id="f-source">
-      <div class="dq-label"><span class="dq-num">16</span> كيف تعرفتم على <span class="opt-fr" dir="ltr">THE W – Architecture & Design</span>؟ <span class="dq-req">*</span></div>
+      <div class="dq-label"><span class="dq-num">16</span> ${esc(_dt('devis.q16'))} <span class="dq-req">*</span></div>
       ${renderRadioGroup('source', DEVIS_OPTIONS.sources, true)}
       <div class="opt-conditional ${formState.source === 'أخرى' ? 'show' : ''}" id="cond-source">
-        <input class="dq-input" placeholder="اذكر كيف تعرفتم علينا..." value="${esc(formState.sourceOther)}" oninput="setVal('sourceOther', this.value)">
+        <input class="dq-input" placeholder="${esc(_dt('devis.q16.otherPh'))}" value="${esc(formState.sourceOther)}" oninput="setVal('sourceOther', this.value)">
       </div>
-      <div class="dq-err">يرجى اختيار كيفية التعرف علينا.</div>
+      <div class="dq-err">${esc(_dt('devis.q16.err'))}</div>
     </div>
     ${selectedFiles.length
-      ? `<div class="file-note">${canUpload
-          ? `سيتم رفع <strong>${selectedFiles.length}</strong> ملف مرفق مع طلبك فور الضغط على "تأكيد وإرسال الطلب".`
-          : `تم تسجيل أسماء <strong>${selectedFiles.length}</strong> ملف ضمن طلبك لإرسالها لاحقاً عبر WhatsApp أو البريد الإلكتروني.`}</div>`
+      ? `<div class="file-note">${_dt(canUpload ? 'devis.pendingFilesUp' : 'devis.pendingFilesMan', { n: selectedFiles.length })}</div>`
       : ''}`;
 }
 
@@ -342,7 +350,7 @@ function renderFileList() {
       <span>📎 ${esc(f.name)}</span>
       <div style="display:flex;align-items:center;gap:.5rem">
         <small>${esc(formatBytes(f.size))}</small>
-        <button type="button" onclick="removeFile(${idx})" aria-label="حذف">×</button>
+        <button type="button" onclick="removeFile(${idx})" aria-label="×">×</button>
       </div>
     </div>`).join('');
 }
@@ -352,7 +360,7 @@ function addFiles(fileList) {
   let rejected = 0;
   for (const f of incoming) {
     if (selectedFiles.length >= MAX_UPLOAD_FILES) {
-      toast(`الحد الأقصى ${MAX_UPLOAD_FILES} ملفات`);
+      toast(_dt('devis.maxFiles', { max: MAX_UPLOAD_FILES }));
       break;
     }
     if (!ALLOWED_EXT_RE.test(f.name) || f.size === 0 || f.size > MAX_FILE_SIZE_BYTES) {
@@ -363,7 +371,7 @@ function addFiles(fileList) {
       selectedFiles.push(f);
     }
   }
-  if (rejected) toast(`تم استبعاد ${rejected} ملف (صيغة غير مدعومة أو أكبر من 15MB)`);
+  if (rejected) toast(_dt('devis.rejectedFiles', { n: rejected }));
   const el = document.getElementById('dq-file-list');
   if (el) el.innerHTML = renderFileList();
 }
@@ -416,7 +424,7 @@ function validateStep(step, silent = false) {
   if (!ok && !silent) {
     const first = document.querySelector('#devis-shell .dq-field.error');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('يرجى إكمال الحقول المطلوبة للمتابعة');
+    toast(_dt('devis.fixErrors'));
   }
   return ok;
 }
@@ -455,6 +463,7 @@ function jumpStep(target) {
   }
 }
 
+// Values stay canonical in Firestore so admin panel + invoice mapping remain consistent across languages
 function buildPayload(requestCode, attachments = []) {
   const role = formState.clientRole === 'أخرى' && formState.clientRoleOther.trim()
     ? `أخرى (${formState.clientRoleOther.trim()})` : formState.clientRole;
@@ -474,7 +483,7 @@ function buildPayload(requestCode, attachments = []) {
     email: formState.email.trim(),
     clientRole: role,
     projectType: pType,
-    location: locParts.join('، '),
+    location: locParts.join(', '),
     projectStatus: formState.projectStatus,
     services: [...formState.services],
     serviceScope: formState.serviceScope,
@@ -495,43 +504,35 @@ function formatAttachmentNames(r) {
       .join(' | ');
   }
   if (Array.isArray(r.files) && r.files.length) return r.files.join(' | ');
-  return 'لا توجد (ستُرسل لاحقاً إن وُجدت)';
+  return _dt('devis.filesNone');
 }
 
 function formatDevisMessage(r) {
   const code = r.requestCode || r.id || 'TW';
+  const lang = _dLang();
+  const titleLine = lang === 'ar'
+    ? '*طلب خدمة جديد — THE W Architecture & Design*'
+    : (lang === 'en' ? '*New Service Request — THE W Architecture & Design*' : '*Nouvelle demande de service — THE W Architecture & Design*');
   return [
-    `*طلب خدمة جديد — THE W Architecture & Design*`,
-    `رقم الطلب: ${code}`,
-    ``,
-    `*1. معلومات العميل:*`,
-    `• الاسم الكامل: ${r.fullName}`,
-    `• الهاتف / WhatsApp: ${r.phone}`,
-    `• البريد الإلكتروني: ${r.email || 'غير مذكور'}`,
-    `• الصفة بالنسبة للمشروع: ${r.clientRole}`,
-    ``,
-    `*2. تعريف المشروع:*`,
-    `• نوع المشروع: ${r.projectType}`,
-    `• الموقع: ${r.location}`,
-    `• الوضعية الحالية: ${r.projectStatus}`,
-    ``,
-    `*3. طبيعة الطلب:*`,
-    `• الخدمات المطلوبة: ${(r.services || []).join(' / ')}`,
-    `• نطاق الخدمات: ${r.serviceScope}`,
-    `• شرح الطلب: ${r.description}`,
-    ``,
-    `*4. الوثائق المتوفرة:*`,
-    `• توفر الوثائق: ${r.hasDocs}`,
-    `• الملفات المرفقة: ${formatAttachmentNames(r)}`,
-    ``,
-    `*5. الآجال:*`,
-    `• موعد البدء المفضل: ${r.startWhen}`,
-    `• أجل الإنهاء: ${r.deadline}`,
-    ``,
-    `*6. التواصل:*`,
-    `• وسيلة التواصل المفضلة: ${r.commPref}`,
-    `• كيف تعرفتم علينا: ${r.source}`
-  ].join('\n');
+    titleLine,
+    `${_dt('devis.doneCode')} ${code}`,
+    '',
+    `• ${_dt('sum.name')}: ${r.fullName}`,
+    `• ${_dt('sum.phone')}: ${r.phone}`,
+    r.email ? `• ${_dt('sum.email')}: ${r.email}` : '',
+    `• ${_dt('sum.role')}: ${_dOpt(r.clientRole)}`,
+    `• ${_dt('sum.type')}: ${_dOpt(r.projectType)}`,
+    `• ${_dt('sum.loc')}: ${r.location}`,
+    `• ${_dt('sum.status')}: ${_dOpt(r.projectStatus)}`,
+    `• ${_dt('sum.services')}: ${(r.services || []).map(_dOpt).join(' / ')}`,
+    `• ${_dt('sum.scope')}: ${_dOpt(r.serviceScope)}`,
+    `• ${_dt('sum.desc')}: ${r.description}`,
+    `• ${_dt('sum.docs')}: ${_dOpt(r.hasDocs)} — ${formatAttachmentNames(r)}`,
+    `• ${_dt('sum.start')}: ${_dOpt(r.startWhen)}`,
+    `• ${_dt('sum.deadline')}: ${_dOpt(r.deadline)}`,
+    `• ${_dt('sum.comm')}: ${_dOpt(r.commPref)}`,
+    `• ${_dt('sum.source')}: ${_dOpt(r.source)}`
+  ].filter(Boolean).join('\n');
 }
 
 function setUploadUI(title, pct, sub) {
@@ -548,22 +549,17 @@ function setUploadUI(title, pct, sub) {
 
 function mapSubmitError(err) {
   const code = err?.code || '';
-  if (code === 'storage/unauthorized') {
-    return 'تم رفض رفع الملف (تحقق من سياسة RLS الخاصة برفع الملفات في Supabase Storage).';
-  }
-  if (code === 'storage/bucket-not-found') {
-    return 'لم يتم العثور على مساحة التخزين (تأكد من اسم الـ Bucket وتفعيله كـ Public).';
+  const lang = _dLang();
+  if (code === 'storage/unauthorized' || code === 'permission-denied') {
+    return lang === 'ar' ? 'رفضت قاعدة البيانات أو التخزين حفظ الطلب.' : (lang === 'en' ? 'Database or storage rejected the request.' : "La base de données ou le stockage a refusé l'enregistrement.");
   }
   if (code === 'storage/too-large') {
-    return 'حجم أحد الملفات يتجاوز الحد المسموح به.';
-  }
-  if (code === 'permission-denied') {
-    return 'رفضت قاعدة البيانات حفظ الطلب (تحقق من قواعد Firestore Rules).';
+    return lang === 'ar' ? 'حجم أحد الملفات يتجاوز الحد المسموح به (15MB).' : (lang === 'en' ? 'A file exceeds the 15 MB limit.' : 'Un fichier dépasse la limite de 15 Mo.');
   }
   if (code === 'storage/network' || code === 'unavailable' || code === 'auth/network-request-failed') {
-    return 'انقطع الاتصال بالإنترنت أثناء إرسال الطلب. يرجى إعادة المحاولة.';
+    return lang === 'ar' ? 'انقطع الاتصال بالإنترنت أثناء الإرسال. يرجى إعادة المحاولة.' : (lang === 'en' ? 'Network connection interrupted. Please try again.' : 'Connexion interrompue. Veuillez réessayer.');
   }
-  return 'حدث خطأ أثناء إرسال الطلب. يمكنك إعادة المحاولة أو الإرسال بدون ملفات ثم إرسالها عبر WhatsApp.';
+  return lang === 'ar' ? 'حدث خطأ أثناء إرسال الطلب. يمكنك إعادة المحاولة أو الإرسال عبر WhatsApp.' : (lang === 'en' ? 'An error occurred. Please retry or send via WhatsApp.' : "Une erreur s'est produite. Réessayez ou envoyez via WhatsApp.");
 }
 
 async function submitDevis(skipFiles = false) {
@@ -594,7 +590,7 @@ async function submitDevis(skipFiles = false) {
     formState.submitted = true;
     localStorage.removeItem('tw_draft');
     renderDevis();
-    toast('جهّزنا ملخص الطلب — يرجى إرساله عبر WhatsApp لتأكيد الاستلام');
+    toast(_dt('devis.toastLocal'));
     return;
   }
 
@@ -611,9 +607,9 @@ async function submitDevis(skipFiles = false) {
       if (storageReady) {
         for (let i = 0; i < selectedFiles.length; i++) {
           const f = selectedFiles[i];
-          setUploadUI(`جاري رفع الملف ${i + 1} من ${selectedFiles.length}`, 0, f.name);
+          setUploadUI(_dt('devis.uploadTitle', { i: i + 1, n: selectedFiles.length }), 0, f.name);
           const meta = await fb.uploadFile(docId, f, i, pct => {
-            setUploadUI(`جاري رفع الملف ${i + 1} من ${selectedFiles.length}`, pct, f.name);
+            setUploadUI(_dt('devis.uploadTitle', { i: i + 1, n: selectedFiles.length }), pct, f.name);
           });
           uploadedAttachments.push(meta);
         }
@@ -632,7 +628,7 @@ async function submitDevis(skipFiles = false) {
       }
     }
 
-    setUploadUI('جاري حفظ تفاصيل طلبك...', 100, requestCode);
+    setUploadUI(_dt('devis.saving'), 100, requestCode);
     const payload = buildPayload(requestCode, uploadedAttachments);
     await fb.saveRequest(docRef, payload);
 
@@ -648,7 +644,7 @@ async function submitDevis(skipFiles = false) {
     localStorage.removeItem('tw_draft');
     renderDevis();
     document.getElementById('devis-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast('تم استلام طلبك بنجاح');
+    toast(_dt('devis.toastOk'));
   } catch (err) {
     console.error('Submit error:', err);
     isSubmittingDevis = false;
@@ -662,51 +658,46 @@ function renderDevisDone(r) {
   const isLocal = Boolean(r.localOnly);
   const uploadedCount = (r.attachments || []).filter(a => a.url || a.path).length;
   const attText = uploadedCount
-    ? `${uploadedCount} ملف مرفوع (${r.attachments.filter(a => a.url || a.path).map(a => a.name).join('، ')})`
-    : (r.skippedFiles ? 'لم تُرفع الملفات — يمكنك إرسالها عبر WhatsApp أو البريد الإلكتروني' : 'لا توجد');
-
-  const headline = isLocal ? 'الطلب جاهز — أرسِله الآن لتأكيد الاستلام' : 'تم استلام طلبك بنجاح';
-  const closingText = isLocal
-    ? `شكراً لاختياركم <strong>THE W – Architecture & Design</strong>.<br>تعذّر إرسال الطلب تلقائياً في الوقت الحالي، لذا يرجى الضغط على <strong>إرسال الطلب عبر WhatsApp</strong> أو البريد الإلكتروني حتى يصلنا مباشرة.`
-    : `شكراً لاختياركم <strong>THE W – Architecture & Design</strong>.<br>لقد وصلنا طلبكم بنجاح وتم تسجيله برقم <strong dir="ltr">${esc(code)}</strong>. سيقوم فريقنا الآن بالاطلاع على المعلومات المقدمة وتحديد طبيعة الخدمة والتفاصيل الضرورية، ثم التواصل معكم بشأن الخطوة التالية وعرض السعر.`;
-  const waBtnLabel = isLocal ? 'إرسال الطلب عبر WhatsApp' : 'مشاركة نسخة عبر WhatsApp';
-  const mailBtnLabel = isLocal ? 'إرسال الطلب عبر البريد' : 'إرسال نسخة عبر البريد';
+    ? `${_dt('devis.filesCount', { n: uploadedCount })} (${r.attachments.filter(a => a.url || a.path).map(a => a.name).join(', ')})`
+    : (r.skippedFiles ? _dt('devis.filesSkip') : _dt('devis.filesNone'));
+  const isAr = _dLang() === 'ar';
+  const dirAlign = isAr ? 'text-align:right' : 'text-align:left';
 
   return `
     <div class="devis-head" style="padding:1.6rem 2.2rem">
       <span class="devis-brand-tag">THE W – ARCHITECTURE & DESIGN</span>
-      <div style="font-size:.82rem;color:var(--taupe-light)">رقم الطلب: <strong dir="ltr">${esc(code)}</strong></div>
+      <div style="font-size:.82rem;color:var(--taupe-light)">${esc(_dt('devis.doneCode'))} <strong dir="ltr">${esc(code)}</strong></div>
     </div>
     <div class="devis-done">
       <div class="done-icon">${SVG.check}</div>
-      <h3>${headline}</h3>
-      <div class="devis-closing">${closingText}</div>
-      ${isLocal ? '' : '<p style="font-size:.82rem;color:var(--taupe-dark);margin:-.6rem 0 .9rem">إجراء اختياري: يمكنك الاحتفاظ بنسخة من ملخص طلبك أو فتح محادثة مباشرة معنا.</p>'}
+      <h3>${esc(_dt(isLocal ? 'devis.doneH3Local' : 'devis.doneH3Ok'))}</h3>
+      <div class="devis-closing">${_dt(isLocal ? 'devis.doneMsgLocal' : 'devis.doneMsgOk', { code: esc(code) })}</div>
+      ${isLocal ? '' : `<p style="font-size:.82rem;color:var(--taupe-dark);margin:-.6rem 0 .9rem">${esc(_dt('devis.doneOptNote'))}</p>`}
       <div class="done-actions">
-        <button type="button" class="btn btn-wa" onclick="openWA(formatDevisMessage(lastSubmitted))">${SVG.wa}${waBtnLabel}</button>
-        <button type="button" class="btn btn-dark" onclick="sendDevisEmail()">${mailBtnLabel}</button>
-        <button type="button" class="btn btn-outline-dark" onclick="copyText(formatDevisMessage(lastSubmitted), 'تم نسخ ملخص الطلب')">نسخ ملخص الطلب</button>
+        <button type="button" class="btn btn-wa" onclick="openWA(formatDevisMessage(lastSubmitted))">${SVG.wa}${esc(_dt(isLocal ? 'devis.waSend' : 'devis.waShare'))}</button>
+        <button type="button" class="btn btn-dark" onclick="sendDevisEmail()">${esc(_dt(isLocal ? 'devis.mailSend' : 'devis.mailShare'))}</button>
+        <button type="button" class="btn btn-outline-dark" onclick="copyText(formatDevisMessage(lastSubmitted), '${esc(_dt('devis.copiedSum'))}')">${esc(_dt('devis.copySum'))}</button>
       </div>
       <div class="summary-box">
-        <div class="summary-row"><strong>الاسم الكامل</strong><span>${esc(r.fullName)}</span></div>
-        <div class="summary-row"><strong>الهاتف / WhatsApp</strong><span dir="ltr" style="text-align:right">${esc(r.phone)}</span></div>
-        ${r.email ? `<div class="summary-row"><strong>البريد الإلكتروني</strong><span dir="ltr" style="text-align:right">${esc(r.email)}</span></div>` : ''}
-        <div class="summary-row"><strong>الصفة</strong><span>${esc(r.clientRole)}</span></div>
-        <div class="summary-row"><strong>نوع المشروع</strong><span dir="ltr" style="text-align:right">${esc(r.projectType)}</span></div>
-        <div class="summary-row"><strong>موقع المشروع</strong><span>${esc(r.location)}</span></div>
-        <div class="summary-row"><strong>الوضعية الحالية</strong><span>${esc(r.projectStatus)}</span></div>
-        <div class="summary-row"><strong>الخدمات المطلوبة</strong><span>${esc((r.services || []).join(' • '))}</span></div>
-        <div class="summary-row"><strong>نطاق الخدمات</strong><span>${esc(r.serviceScope)}</span></div>
-        <div class="summary-row"><strong>شرح الطلب</strong><span>${esc(r.description)}</span></div>
-        <div class="summary-row"><strong>الوثائق / الملفات</strong><span>${esc(r.hasDocs)} — ${esc(attText)}</span></div>
-        <div class="summary-row"><strong>موعد البدء</strong><span>${esc(r.startWhen)}</span></div>
-        <div class="summary-row"><strong>أجل الإنهاء</strong><span>${esc(r.deadline)}</span></div>
-        <div class="summary-row"><strong>وسيلة التواصل المفضلة</strong><span>${esc(r.commPref)}</span></div>
-        <div class="summary-row"><strong>مصدر المعرفة بنا</strong><span>${esc(r.source)}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.name'))}</strong><span>${esc(r.fullName)}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.phone'))}</strong><span dir="ltr" style="${dirAlign}">${esc(r.phone)}</span></div>
+        ${r.email ? `<div class="summary-row"><strong>${esc(_dt('sum.email'))}</strong><span dir="ltr" style="${dirAlign}">${esc(r.email)}</span></div>` : ''}
+        <div class="summary-row"><strong>${esc(_dt('sum.role'))}</strong><span>${esc(_dOpt(r.clientRole))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.type'))}</strong><span>${esc(_dOpt(r.projectType))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.loc'))}</strong><span>${esc(r.location)}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.status'))}</strong><span>${esc(_dOpt(r.projectStatus))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.services'))}</strong><span>${esc((r.services || []).map(_dOpt).join(' • '))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.scope'))}</strong><span>${esc(_dOpt(r.serviceScope))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.desc'))}</strong><span>${esc(r.description)}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.docs'))}</strong><span>${esc(_dOpt(r.hasDocs))} — ${esc(attText)}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.start'))}</strong><span>${esc(_dOpt(r.startWhen))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.deadline'))}</strong><span>${esc(_dOpt(r.deadline))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.comm'))}</strong><span>${esc(_dOpt(r.commPref))}</span></div>
+        <div class="summary-row"><strong>${esc(_dt('sum.source'))}</strong><span>${esc(_dOpt(r.source))}</span></div>
       </div>
       <div class="done-secondary">
-        <button type="button" class="text-link-btn" onclick="startFreshDevis()">تقديم طلب جديد</button>
-        <button type="button" class="text-link-btn" onclick="goPage('home')">العودة للرئيسية</button>
+        <button type="button" class="text-link-btn" onclick="startFreshDevis()">${esc(_dt('devis.newReq'))}</button>
+        <button type="button" class="text-link-btn" onclick="goPage('home')">${esc(_dt('devis.backHome'))}</button>
       </div>
     </div>`;
 }
@@ -730,7 +721,7 @@ function startFreshDevis() {
 }
 
 function resetDevis() {
-  if (!confirm('هل تريد مسح جميع الإجابات والبدء من جديد؟')) return;
+  if (!confirm(_dt('devis.confirmReset'))) return;
   startFreshDevis();
-  toast('تم مسح الاستمارة');
+  toast(_dt('devis.cleared'));
 }

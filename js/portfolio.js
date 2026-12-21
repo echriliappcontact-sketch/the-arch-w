@@ -6,13 +6,13 @@
 const PF_STORAGE_KEY = 'tw_portfolio_cache';
 
 const PF_CATEGORIES = [
-  { id: 'villa', label: 'Villa & Maison', ar: 'فيلات ومنازل', devis: 'Conception architecturale' },
-  { id: 'interieur', label: 'Design Intérieur', ar: 'تصميم داخلي', devis: 'Design intérieur' },
-  { id: 'facade', label: 'Façades & Extérieur', ar: 'واجهات وخارجي', devis: 'Design extérieur & Façades' },
-  { id: 'landscape', label: 'Landscape', ar: 'حدائق ومناظر طبيعية', devis: 'Landscape' },
-  { id: 'renovation', label: 'Rénovation', ar: 'تجديد وترميم', devis: 'Rénovation & Réaménagement' },
-  { id: 'commercial', label: 'Commercial', ar: 'تجاري ومكاتب', devis: 'Design intérieur' },
-  { id: '3d', label: 'Visualisation 3D', ar: 'تصورات 3D', devis: 'Modélisation 3D & Rendu' }
+  { id: 'villa', label: 'Villa & Maison', ar: 'فيلات ومنازل', en: 'Villa & House', devis: 'Conception architecturale' },
+  { id: 'interieur', label: 'Design Intérieur', ar: 'تصميم داخلي', en: 'Interior Design', devis: 'Design intérieur' },
+  { id: 'facade', label: 'Façades & Extérieur', ar: 'واجهات وخارجي', en: 'Façades & Exterior', devis: 'Design extérieur & Façades' },
+  { id: 'landscape', label: 'Landscape', ar: 'حدائق ومناظر طبيعية', en: 'Landscape', devis: 'Landscape' },
+  { id: 'renovation', label: 'Rénovation', ar: 'تجديد وترميم', en: 'Renovation', devis: 'Rénovation & Réaménagement' },
+  { id: 'commercial', label: 'Commercial', ar: 'تجاري ومكاتب', en: 'Commercial', devis: 'Design intérieur' },
+  { id: '3d', label: 'Visualisation 3D', ar: 'تصورات 3D', en: '3D Visualization', devis: 'Modélisation 3D & Rendu' }
 ];
 
 function getPfCatMeta(id) {
@@ -70,8 +70,9 @@ function renderBASliderHTML(p, extraClass = '') {
   const bef = safeUrl(p.beforeImage);
   const aft = safeUrl(p.afterImage);
   if (!bef || !aft) return '';
-  const bLbl = p.beforeLabel || 'Avant • قبل';
-  const aLbl = p.afterLabel || 'Après • بعد';
+  const _tpf = k => (typeof twUI === 'function' ? twUI(k) : k);
+  const bLbl = (!p.beforeLabel || p.beforeLabel === 'Avant • قبل') ? _tpf('pf.baDefaultBefore') : p.beforeLabel;
+  const aLbl = (!p.afterLabel || p.afterLabel === 'Après • بعد') ? _tpf('pf.baDefaultAfter') : p.afterLabel;
   return `
     <div class="ba-stage ${extraClass}" style="--pos:50%">
       <img class="ba-img ba-after" src="${esc(aft)}" alt="${esc(aLbl)}" draggable="false">
@@ -118,10 +119,10 @@ function renderPfCardHTML(p) {
       <div class="pf-card-media">
         ${cover ? `<img src="${esc(cover)}" alt="${esc(p.title)}" loading="lazy">` : ''}
         <div class="pf-card-badges">
-          <span class="pf-pill">${esc(cat.label)}</span>
-          ${isBA ? '<span class="pf-pill ba">Avant / Après</span>' : ''}
+          <span class="pf-pill">${esc(typeof twPfCatLabel === 'function' ? twPfCatLabel(cat) : cat.label)}</span>
+          ${isBA ? `<span class="pf-pill ba">${esc(typeof twUI === 'function' ? twUI('pf.baBadge') : 'Avant / Après')}</span>` : ''}
         </div>
-        <span class="pf-card-overlay-cta">Voir le projet →</span>
+        <span class="pf-card-overlay-cta">${esc(typeof twUI === 'function' ? twUI('pf.viewProject') : 'Voir le projet →')}</span>
       </div>
       <div class="pf-card-body">
         <h3>${esc(p.title)}</h3>
@@ -143,9 +144,9 @@ function renderHomePortfolio() {
     slot.innerHTML = `
       <div class="portfolio-soon rv" id="portfolio-block">
         <div class="icon-big"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
-        <h2>Nos projets arrivent bientôt</h2>
-        <p>Nous préparons actuellement une sélection de nos meilleures réalisations. Revenez prochainement ou soumettez votre projet via notre formulaire.</p>
-        <button type="button" class="btn btn-dark" onclick="goPage('devis')">Soumettre mon projet</button>
+        <h2>${esc(typeof twUI === 'function' ? twUI('pf.soonH2') : 'Nos projets arrivent bientôt')}</h2>
+        <p>${esc(typeof twUI === 'function' ? twUI('pf.soonP') : '')}</p>
+        <button type="button" class="btn btn-dark" onclick="goPage('devis')">${esc(typeof twUI === 'function' ? twUI('pf.soonBtn') : 'Soumettre mon projet')}</button>
       </div>`;
     return;
   }
@@ -156,17 +157,17 @@ function renderHomePortfolio() {
   const catSpot = featuredBA ? getPfCatMeta(featuredBA.category) : null;
 
   slot.innerHTML = `
-    <span class="sec-label rv">Réalisations</span>
-    <h2 class="sec-title rv">Notre Portfolio</h2>
+    <span class="sec-label rv">${esc(typeof twUI === 'function' ? twUI('pf.label') : 'Réalisations')}</span>
+    <h2 class="sec-title rv">${esc(typeof twUI === 'function' ? twUI('pf.homeTitle') : 'Notre Portfolio')}</h2>
     <div class="sec-rule rv"><span></span></div>
     ${featuredBA ? `
       <div class="pf-home-spotlight rv">
         <div>
           ${renderBASliderHTML(featuredBA)}
-          <div class="pf-home-spot-hint">اسحب الشريط للمقارنة بين قبل وبعد ↔</div>
+          <div class="pf-home-spot-hint">${esc(typeof twUI === 'function' ? twUI('pf.baHint') : '')}</div>
         </div>
         <div class="pf-home-spot-copy">
-          <span class="pf-cat-badge ba">${esc(catSpot.label)} • Avant / Après</span>
+          <span class="pf-cat-badge ba">${esc(typeof twPfCatLabel === 'function' ? twPfCatLabel(catSpot) : catSpot.label)} • ${esc(typeof twUI === 'function' ? twUI('pf.baBadge') : 'Avant / Après')}</span>
           <h3>${esc(featuredBA.title)}</h3>
           <div class="pf-meta-row">
             ${featuredBA.location ? `<span>📍 ${esc(featuredBA.location)}</span>` : ''}
@@ -175,14 +176,14 @@ function renderHomePortfolio() {
           </div>
           <p>${esc((featuredBA.description || featuredBA.subtitle || '').slice(0, 240))}${(featuredBA.description || '').length > 240 ? '...' : ''}</p>
           <div style="display:flex;gap:.75rem;flex-wrap:wrap">
-            <button type="button" class="btn btn-dark btn-sm" data-id="${esc(featuredBA.id)}" onclick="openPortfolioModal(this.dataset.id)">Voir les détails</button>
-            <button type="button" class="btn btn-outline-dark btn-sm" data-svc="${esc(featuredBA.devisService || catSpot.devis)}" onclick="goDevisWithService(this.dataset.svc)">Projet similaire</button>
+            <button type="button" class="btn btn-dark btn-sm" data-id="${esc(featuredBA.id)}" onclick="openPortfolioModal(this.dataset.id)">${esc(typeof twUI === 'function' ? twUI('pf.viewDetails') : 'Voir les détails')}</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" data-svc="${esc(featuredBA.devisService || catSpot.devis)}" onclick="goDevisWithService(this.dataset.svc)">${esc(typeof twUI === 'function' ? twUI('pf.similar') : 'Projet similaire')}</button>
           </div>
         </div>
       </div>` : ''}
     ${gridSource.length ? `<div class="pf-grid">${gridSource.map(renderPfCardHTML).join('')}</div>` : ''}
     <div style="text-align:center;margin-top:2.4rem" class="rv">
-      <button type="button" class="btn btn-dark btn-sm" onclick="goPage('portfolio')">Voir tout le portfolio (${list.length})</button>
+      <button type="button" class="btn btn-dark btn-sm" onclick="goPage('portfolio')">${esc(typeof twUI === 'function' ? twUI('pf.viewAll') : 'Voir tout le portfolio')} (${list.length})</button>
     </div>`;
 }
 
@@ -205,11 +206,11 @@ function renderPortfolioPage() {
     slot.innerHTML = `
       <div class="portfolio-soon rv">
         <div class="icon-big"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
-        <h2>Nos projets arrivent bientôt</h2>
-        <p>Nous préparons actuellement une sélection de nos meilleures réalisations. Revenez prochainement ou décrivez-nous votre projet dès maintenant.</p>
+        <h2>${esc(typeof twUI === 'function' ? twUI('pf.soonH2') : 'Nos projets arrivent bientôt')}</h2>
+        <p>${esc(typeof twUI === 'function' ? twUI('pf.soonP') : '')}</p>
         <div style="display:flex;gap:.8rem;justify-content:center;flex-wrap:wrap">
-          <button type="button" class="btn btn-dark" onclick="goPage('devis')">Demander un devis</button>
-          <button type="button" class="btn btn-outline-dark" onclick="openWA()">Contactez-nous</button>
+          <button type="button" class="btn btn-dark" onclick="goPage('devis')">${esc(typeof twUI === 'function' ? twUI('nav.devis') : 'Demander un devis')}</button>
+          <button type="button" class="btn btn-outline-dark" onclick="openWA()">${esc(typeof twUI === 'function' ? twUI('nav.contact') : 'Contact')}</button>
         </div>
       </div>`;
     if (typeof initIO === 'function') setTimeout(initIO, 40);
@@ -226,16 +227,16 @@ function renderPortfolioPage() {
 
   slot.innerHTML = `
     <div class="pf-filter-bar">
-      <button type="button" class="pf-fbtn ${pfFilter === 'all' ? 'on' : ''}" onclick="setPfFilter('all')">Tous (${list.length})</button>
+      <button type="button" class="pf-fbtn ${pfFilter === 'all' ? 'on' : ''}" onclick="setPfFilter('all')">${esc(typeof twUI === 'function' ? twUI('pf.all') : 'Tous')} (${list.length})</button>
       ${usedCats.map(c => {
         const cnt = list.filter(p => p.category === c.id).length;
-        return `<button type="button" class="pf-fbtn ${pfFilter === c.id ? 'on' : ''}" onclick="setPfFilter('${c.id}')">${esc(c.label)} (${cnt})</button>`;
+        return `<button type="button" class="pf-fbtn ${pfFilter === c.id ? 'on' : ''}" onclick="setPfFilter('${c.id}')">${esc(typeof twPfCatLabel === 'function' ? twPfCatLabel(c) : c.label)} (${cnt})</button>`;
       }).join('')}
-      ${baCount ? `<button type="button" class="pf-fbtn ba-toggle ${pfOnlyBA ? 'on' : ''}" onclick="togglePfOnlyBA()">Avant / Après (${baCount})</button>` : ''}
+      ${baCount ? `<button type="button" class="pf-fbtn ba-toggle ${pfOnlyBA ? 'on' : ''}" onclick="togglePfOnlyBA()">${esc(typeof twUI === 'function' ? twUI('pf.baBadge') : 'Avant / Après')} (${baCount})</button>` : ''}
     </div>
     ${filtered.length
       ? `<div class="pf-grid">${filtered.map(renderPfCardHTML).join('')}</div>`
-      : `<div class="pf-empty-state">Aucun projet ne correspond à ce filtre. <button type="button" style="text-decoration:underline;background:none;border:none;cursor:pointer;font-weight:700;color:var(--dark)" onclick="pfFilter='all';pfOnlyBA=false;renderPortfolioPage()">Afficher tout</button></div>`}`;
+      : `<div class="pf-empty-state">${esc(typeof twUI === 'function' ? twUI('pf.noMatch') : '')} <button type="button" style="text-decoration:underline;background:none;border:none;cursor:pointer;font-weight:700;color:var(--dark)" onclick="pfFilter='all';pfOnlyBA=false;renderPortfolioPage()">${esc(typeof twUI === 'function' ? twUI('pf.showAll') : 'Afficher tout')}</button></div>`}`;
   if (typeof initIO === 'function') setTimeout(initIO, 40);
 }
 
@@ -327,19 +328,19 @@ function renderPfModal() {
       <div class="pf-modal-scroll">
         ${(isBA && gallery.length) ? `
           <div class="pf-modal-tabs">
-            <button type="button" class="pf-mtab ${pfModalMediaTab === 'ba' ? 'on' : ''}" onclick="setPfModalTab('ba')">مقارنة قبل / بعد (Avant / Après)</button>
-            <button type="button" class="pf-mtab ${pfModalMediaTab === 'gallery' ? 'on' : ''}" onclick="setPfModalTab('gallery')">معرض الصور (${gallery.length})</button>
+            <button type="button" class="pf-mtab ${pfModalMediaTab === 'ba' ? 'on' : ''}" onclick="setPfModalTab('ba')">${esc(typeof twUI === 'function' ? twUI('pf.tabBA') : 'Avant / Après')}</button>
+            <button type="button" class="pf-mtab ${pfModalMediaTab === 'gallery' ? 'on' : ''}" onclick="setPfModalTab('gallery')">${esc(typeof twUI === 'function' ? twUI('pf.tabGallery') : 'Galerie')} (${gallery.length})</button>
           </div>` : ''}
 
         ${(pfModalMediaTab === 'ba' && isBA)
-          ? `${renderBASliderHTML(p, 'tall')}<p style="text-align:center;font-family:var(--ar);font-size:.8rem;color:var(--taupe-dark);margin-top:.5rem">اسحب المؤشر يميناً أو يساراً للمقارنة بين الصورتين ↔</p>`
+          ? `${renderBASliderHTML(p, 'tall')}<p style="text-align:center;font-size:.8rem;color:var(--taupe-dark);margin-top:.5rem">${esc(typeof twUI === 'function' ? twUI('pf.modalHint') : '')}</p>`
           : `
             <div class="pf-gallery-main">${curImg ? `<img src="${esc(curImg)}" alt="${esc(p.title)}">` : ''}</div>
             ${gallery.length > 1 ? `<div class="pf-gallery-thumbs">${gallery.map((u, i) => `<button type="button" class="pf-gthumb ${i === pfModalGalleryIdx ? 'on' : ''}" onclick="setPfGalleryIdx(${i})"><img src="${esc(u)}" alt=""></button>`).join('')}</div>` : ''}`}
 
         <div class="pf-modal-info">
           <div>
-            <span class="pf-cat-badge ${isBA ? 'ba' : ''}">${esc(cat.label)}</span>
+            <span class="pf-cat-badge ${isBA ? 'ba' : ''}">${esc(typeof twPfCatLabel === 'function' ? twPfCatLabel(cat) : cat.label)}</span>
             <h2>${esc(p.title)}</h2>
             ${p.subtitle ? `<div class="pf-modal-sub">${esc(p.subtitle)}</div>` : ''}
             ${p.description ? `<div class="pf-modal-desc">${esc(p.description)}</div>` : ''}
@@ -347,14 +348,14 @@ function renderPfModal() {
           </div>
           <div>
             <div class="pf-specs-card">
-              ${p.location ? `<div class="pf-spec-row"><span>Localisation</span><strong>${esc(p.location)}</strong></div>` : ''}
-              ${p.area ? `<div class="pf-spec-row"><span>Surface</span><strong>${esc(p.area)}</strong></div>` : ''}
-              ${p.year ? `<div class="pf-spec-row"><span>Année</span><strong>${esc(p.year)}</strong></div>` : ''}
-              ${p.clientType ? `<div class="pf-spec-row"><span>Catégorie</span><strong>${esc(p.clientType)}</strong></div>` : ''}
-              <div class="pf-spec-row"><span>Service</span><strong>${esc(targetSvc)}</strong></div>
+              ${p.location ? `<div class="pf-spec-row"><span>${esc(typeof twUI === 'function' ? twUI('pf.specLoc') : 'Localisation')}</span><strong>${esc(p.location)}</strong></div>` : ''}
+              ${p.area ? `<div class="pf-spec-row"><span>${esc(typeof twUI === 'function' ? twUI('pf.specArea') : 'Surface')}</span><strong dir="ltr">${esc(p.area)}</strong></div>` : ''}
+              ${p.year ? `<div class="pf-spec-row"><span>${esc(typeof twUI === 'function' ? twUI('pf.specYear') : 'Année')}</span><strong dir="ltr">${esc(p.year)}</strong></div>` : ''}
+              ${p.clientType ? `<div class="pf-spec-row"><span>${esc(typeof twUI === 'function' ? twUI('pf.specCat') : 'Catégorie')}</span><strong>${esc(p.clientType)}</strong></div>` : ''}
+              <div class="pf-spec-row"><span>${esc(typeof twUI === 'function' ? twUI('pf.specSvc') : 'Service')}</span><strong>${esc(typeof twOptLabel === 'function' ? twOptLabel(targetSvc) : targetSvc)}</strong></div>
               <div class="pf-modal-cta">
-                <button type="button" class="btn btn-dark btn-sm" style="width:100%" data-svc="${esc(targetSvc)}" onclick="requestSimilarProject(this.dataset.svc)">اطلب مشروعاً مشابهاً</button>
-                <button type="button" class="btn btn-wa btn-sm" style="width:100%" onclick="openWA('Bonjour THE W Architecture & Design, je souhaite un projet similaire à : ${esc(p.title).replace(/'/g, '')}.')">استشارة مباشرة عبر WhatsApp</button>
+                <button type="button" class="btn btn-dark btn-sm" style="width:100%" data-svc="${esc(targetSvc)}" onclick="requestSimilarProject(this.dataset.svc)">${esc(typeof twUI === 'function' ? twUI('pf.reqSimilar') : 'Demander un projet similaire')}</button>
+                <button type="button" class="btn btn-wa btn-sm" style="width:100%" onclick="openWA('${esc(typeof twUI === 'function' ? twUI('pf.waMsg') : 'Bonjour THE W: ')}${esc(p.title).replace(/'/g, '')}')">${esc(typeof twUI === 'function' ? twUI('pf.waConsult') : 'WhatsApp')}</button>
               </div>
             </div>
           </div>
@@ -362,8 +363,8 @@ function renderPfModal() {
       </div>
       ${pfPublicProjects.length > 1 ? `
         <div class="pf-modal-nav">
-          <button type="button" class="btn btn-outline-dark btn-sm" onclick="navigatePfModal(-1)">← Projet précédent</button>
-          <button type="button" class="btn btn-outline-dark btn-sm" onclick="navigatePfModal(1)">Projet suivant →</button>
+          <button type="button" class="btn btn-outline-dark btn-sm" onclick="navigatePfModal(-1)">${esc(typeof twUI === 'function' ? twUI('pf.prev') : '← Précédent')}</button>
+          <button type="button" class="btn btn-outline-dark btn-sm" onclick="navigatePfModal(1)">${esc(typeof twUI === 'function' ? twUI('pf.next') : 'Suivant →')}</button>
         </div>` : ''}
     </div>`;
 }
