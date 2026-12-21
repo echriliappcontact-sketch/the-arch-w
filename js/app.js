@@ -71,6 +71,7 @@ function goPage(p, updateHash = true) {
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (p === 'devis') renderDevis();
+  if (p === 'portfolio' && typeof renderPortfolioPage === 'function') renderPortfolioPage();
   setTimeout(initIO, 80);
 }
 
@@ -189,6 +190,7 @@ function rProcess() {
 }
 
 function rPortfolio() {
+  if (typeof renderPortfolioViews === 'function') { renderPortfolioViews(); return; }
   document.getElementById('portfolio-block').innerHTML = `
     <div class="icon-big"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
     <h2>Nos projets arrivent bientôt</h2>

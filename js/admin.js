@@ -63,6 +63,7 @@ const NAV_GROUPS = [
       { id: 'gen', label: 'الإعدادات العامة', sub: 'اسم الاستوديو، الشعار، رقم واتساب والنسخ الاحتياطي', icon: 'gear' },
       { id: 'hdr', label: 'الواجهة الرئيسية', sub: 'تعديل العنوان، الأزرار وخلفية Hero مع معاينة مباشرة', icon: 'star' },
       { id: 'srv', label: 'الخدمات', sub: 'تعديل الخدمات ورفع صورها مباشرة من جهازك', icon: 'building' },
+      { id: 'pf', label: 'معرض المشاريع', sub: 'إدارة Portfolio، التصنيفات ومقارنة قبل وبعد', icon: 'image' },
       { id: 'why', label: 'لماذا تختارنا', sub: 'مميزات الاستوديو المعروضة في الصفحة الرئيسية', icon: 'award' },
       { id: 'proc', label: 'منهجية العمل', sub: 'خطوات تنفيذ المشروع مع العميل', icon: 'grid' },
       { id: 'test', label: 'آراء العملاء', sub: 'التقييمات والشهادات المعروضة في الموقع', icon: 'msg' },
@@ -187,11 +188,13 @@ function setupAdminAuthState() {
         if (window.location.hash.toLowerCase() === '#admin') showDash();
         startRequestsListener();
         if (typeof startInvoicesListener === 'function') startInvoicesListener();
+        if (typeof startPortfolioAdminListener === 'function') startPortfolioAdminListener();
         syncCloudSettingsOnAdminLogin();
       } else {
         authed = false;
         stopRequestsListener();
         if (typeof stopInvoicesListener === 'function') stopInvoicesListener();
+        if (typeof stopPortfolioAdminListener === 'function') stopPortfolioAdminListener();
         const emailEl = document.getElementById('adm-user-email');
         if (emailEl) emailEl.textContent = '';
         if (window.location.hash.toLowerCase() === '#admin' && !localPreviewMode) showLoginUI();
@@ -940,6 +943,7 @@ function goSec(id) {
   const S = {
     req: () => renderRequestsSec(),
     inv: () => renderInvoiceSection(),
+    pf: () => (typeof renderPortfolioAdminSection === 'function' ? renderPortfolioAdminSection() : ''),
 
     gen: () => `
       ${localBanner}
@@ -1202,6 +1206,7 @@ function goSec(id) {
   m.innerHTML = S[id] ? S[id]() : '';
   renderSaveBar(id);
   bindAdminDropzones();
+  if (id === 'pf' && typeof bindPortfolioAdminDropzones === 'function') bindPortfolioAdminDropzones();
 }
 
 /* ---------- SAVE HANDLERS ---------- */

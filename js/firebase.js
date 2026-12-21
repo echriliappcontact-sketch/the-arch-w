@@ -370,6 +370,50 @@ const TWFirebase = {
   async deleteInvoice(id) {
     if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
     return sdk.fsMod.deleteDoc(sdk.fsMod.doc(db, 'invoices', id));
+  },
+
+  // ---------- معرض المشاريع (portfolio_projects) ----------
+  async fetchPortfolioProjects() {
+    if (!this.isConfigured()) return [];
+    const q = sdk.fsMod.query(
+      sdk.fsMod.collection(db, 'portfolio_projects'),
+      sdk.fsMod.where('status', '==', 'published')
+    );
+    const snap = await sdk.fsMod.getDocs(q);
+    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  },
+
+  subscribePortfolio(onData, onError) {
+    if (!this.isConfigured()) return () => {};
+    const col = sdk.fsMod.collection(db, 'portfolio_projects');
+    return sdk.fsMod.onSnapshot(
+      col,
+      snap => {
+        const rows = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        onData(rows);
+      },
+      err => {
+        if (typeof onError === 'function') onError(err);
+      }
+    );
+  },
+
+  async savePortfolioProject(id, record) {
+    if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
+    const clean = cleanFirestorePayload(record);
+    clean.id = id;
+    if (!clean.clientCreatedAt) clean.clientCreatedAt = new Date().toISOString();
+    await sdk.fsMod.setDoc(sdk.fsMod.doc(db, 'portfolio_projects', id), {
+      ...clean,
+      updatedAt: sdk.fsMod.serverTimestamp(),
+      updatedBy: auth?.currentUser?.email || ''
+    });
+    return id;
+  },
+
+  async deletePortfolioProject(id) {
+    if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
+    return sdk.fsMod.deleteDoc(sdk.fsMod.doc(db, 'portfolio_projects', id));
   }
 };
 
