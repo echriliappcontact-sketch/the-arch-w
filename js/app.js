@@ -1,5 +1,61 @@
 const PAGES = ['home', 'about', 'services', 'portfolio', 'devis', 'contact'];
 
+function mergeSiteData(raw) {
+  const def = defaults();
+  if (!raw || typeof raw !== 'object') return def;
+  const p = { ...raw };
+  delete p.updatedAt;
+  delete p.updatedBy;
+  const merged = {
+    ...def, ...p,
+    hero: { ...def.hero, ...(p.hero || {}) },
+    about: { ...def.about, ...(p.about || {}) },
+    contact: { ...def.contact, ...(p.contact || {}) },
+    footer: { ...def.footer, ...(p.footer || {}) },
+    logos: {
+      principal: { ...def.logos.principal, ...(p.logos?.principal || {}) },
+      secondary: { ...def.logos.secondary, ...(p.logos?.secondary || {}) },
+      icons: { ...def.logos.icons, ...(p.logos?.icons || {}) },
+      mono: { ...def.logos.mono, ...(p.logos?.mono || {}) }
+    }
+  };
+  ['services', 'whyUs', 'process', 'testimonials', 'faq', 'values', 'keywords', 'palette', 'packs'].forEach(k => {
+    if (!Array.isArray(merged[k])) merged[k] = def[k];
+  });
+  if (!Array.isArray(merged.logos.icons.urls)) merged.logos.icons.urls = def.logos.icons.urls;
+  if (!Array.isArray(merged.logos.mono.urls)) merged.logos.mono.urls = def.logos.mono.urls;
+  return merged;
+}
+window.mergeSiteData = mergeSiteData;
+
+let siteSettingsLoadedFromCloud = false;
+async function loadPublicSiteSettings() {
+  if (siteSettingsLoadedFromCloud) return;
+  const fb = window.TWFirebase;
+  if (!fb || !fb.isConfigured() || typeof fb.fetchSiteSettings !== 'function') return;
+  siteSettingsLoadedFromCloud = true;
+  try {
+    const cloud = await fb.fetchSiteSettings();
+    if (cloud) {
+      D = mergeSiteData(cloud);
+      save(D);
+      renderAll();
+      if (typeof window.onCloudSiteSettingsLoaded === 'function') {
+        window.onCloudSiteSettingsLoaded('synced', cloud);
+      }
+    } else if (typeof window.onCloudSiteSettingsLoaded === 'function') {
+      window.onCloudSiteSettingsLoaded('missing', null);
+    }
+  } catch (err) {
+    console.warn('Could not load site_settings from Firestore:', err?.code || err);
+    if (typeof window.onCloudSiteSettingsLoaded === 'function') {
+      window.onCloudSiteSettingsLoaded('error', err);
+    }
+  }
+}
+
+window.addEventListener('tw-firebase-ready', loadPublicSiteSettings);
+
 function goPage(p, updateHash = true) {
   if (!PAGES.includes(p)) p = 'home';
   document.querySelectorAll('.page').forEach(pg => pg.classList.remove('on'));
@@ -323,4 +379,5 @@ document.addEventListener('DOMContentLoaded', () => {
   renderAll();
   renderDevis();
   checkHash();
+  loadPublicSiteSettings();
 });

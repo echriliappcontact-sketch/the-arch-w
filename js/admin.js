@@ -14,6 +14,9 @@ let reqLoadError = '';
 let authBound = false;
 let fbWaitTimer = null;
 let sectionDirty = false;
+let cloudSettingsState = 'checking';
+let cloudSettingsError = '';
+let cloudSettingsBusy = false;
 const attUrlCache = new Map();
 
 const ADM_IC = {
@@ -105,8 +108,8 @@ function updateLivePill() {
     pill.className = 'adm-live-pill warn';
     pill.innerHTML = '<i></i><span>وضع محلي</span>';
   } else if (fbReady && stReady) {
-    pill.className = 'adm-live-pill';
-    pill.innerHTML = '<i></i><span>متصل • رفع الصور مفعّل</span>';
+    pill.className = cloudSettingsState === 'error' ? 'adm-live-pill warn' : 'adm-live-pill';
+    pill.innerHTML = cloudSettingsState === 'error' ? '<i></i><span>تحقق من Firestore Rules</span>' : '<i></i><span>متصل • Firestore + Supabase</span>';
   } else {
     pill.className = 'adm-live-pill warn';
     pill.innerHTML = '<i></i><span>Firebase متصل</span>';
@@ -183,9 +186,12 @@ function setupAdminAuthState() {
         if (avEl) avEl.textContent = (em || 'A').charAt(0).toUpperCase();
         if (window.location.hash.toLowerCase() === '#admin') showDash();
         startRequestsListener();
+        if (typeof startInvoicesListener === 'function') startInvoicesListener();
+        syncCloudSettingsOnAdminLogin();
       } else {
         authed = false;
         stopRequestsListener();
+        if (typeof stopInvoicesListener === 'function') stopInvoicesListener();
         const emailEl = document.getElementById('adm-user-email');
         if (emailEl) emailEl.textContent = '';
         if (window.location.hash.toLowerCase() === '#admin' && !localPreviewMode) showLoginUI();
@@ -509,6 +515,7 @@ function applySingleImgUrl(key, url) {
   }
   save(D);
   renderAll();
+  pushSiteSettingsToCloud('', true);
 }
 
 function clearSiteImg(key) {
@@ -567,6 +574,7 @@ async function handleMultiFilesForKey(fileList, key, folder, maxDim) {
     save(D);
     renderAll();
     toast(`تم رفع ${files.length} صورة بنجاح`);
+    pushSiteSettingsToCloud('', true);
     goSec(currentAdmSec);
   } catch (err) {
     console.error('Multi image upload error:', err);
@@ -587,6 +595,7 @@ function removeMultiImg(key, idx) {
   save(D);
   renderAll();
   toast('تم حذف الصورة');
+  pushSiteSettingsToCloud('', true);
   goSec(currentAdmSec);
 }
 
@@ -596,6 +605,7 @@ function syncPrincipalToNavbar() {
   save(D);
   renderAll();
   toast('تم اعتماد الشعار الرئيسي في الشريط العلوي والـ Hero');
+  pushSiteSettingsToCloud('', true);
 }
 
 function bindAdminDropzones() {
@@ -846,9 +856,10 @@ function importSiteConfig(input) {
     try {
       const parsed = JSON.parse(String(reader.result));
       if (!parsed || typeof parsed !== 'object' || !parsed.company) throw new Error('bad');
-      D = { ...defaults(), ...parsed };
+      D = window.mergeSiteData ? window.mergeSiteData(parsed) : { ...defaults(), ...parsed };
       save(D); renderAll(); goSec(currentAdmSec);
-      toast('تم استعادة إعدادات الموقع بنجاح');
+      toast('تم استعادة إعدادات الموقع محلياً');
+      pushSiteSettingsToCloud('تمت استعادة الإعدادات ومزامنتها في Firestore', false);
     } catch { toast('ملف JSON غير صالح'); }
   };
   reader.readAsText(f);
@@ -870,36 +881,36 @@ function updateHeroMiniPreview() {
 function addService() {
   stashCurrentInputsToD();
   D.services.push({ icon: 'building', title: 'Nouveau service', ar: 'خدمة جديدة', desc: '', image: '', items: [] });
-  save(D); goSec('srv'); toast('تمت إضافة خدمة جديدة');
+  save(D); pushSiteSettingsToCloud('', true); goSec('srv'); toast('تمت إضافة خدمة جديدة');
 }
 function removeService(i) {
   if (!confirm('حذف هذه الخدمة؟')) return;
-  D.services.splice(i, 1); save(D); renderAll(); goSec('srv'); toast('تم حذف الخدمة');
+  D.services.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('srv'); toast('تم حذف الخدمة');
 }
-function addWhy() { D.whyUs.push({ icon: 'award', title: 'ميزة جديدة', desc: '' }); save(D); goSec('why'); }
-function removeWhy(i) { D.whyUs.splice(i, 1); save(D); renderAll(); goSec('why'); }
-function addProc() { D.process.push({ title: 'Nouvelle étape', desc: '' }); save(D); goSec('proc'); }
-function removeProc(i) { D.process.splice(i, 1); save(D); renderAll(); goSec('proc'); }
-function addTest() { D.testimonials.push({ name: 'Client', role: '', text: '', stars: 5 }); save(D); goSec('test'); }
-function removeTest(i) { D.testimonials.splice(i, 1); save(D); renderAll(); goSec('test'); }
+function addWhy() { D.whyUs.push({ icon: 'award', title: 'ميزة جديدة', desc: '' }); save(D); pushSiteSettingsToCloud('', true); goSec('why'); }
+function removeWhy(i) { D.whyUs.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('why'); }
+function addProc() { D.process.push({ title: 'Nouvelle étape', desc: '' }); save(D); pushSiteSettingsToCloud('', true); goSec('proc'); }
+function removeProc(i) { D.process.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('proc'); }
+function addTest() { D.testimonials.push({ name: 'Client', role: '', text: '', stars: 5 }); save(D); pushSiteSettingsToCloud('', true); goSec('test'); }
+function removeTest(i) { D.testimonials.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('test'); }
 function setTestStars(i, n) {
   D.testimonials[i].stars = n;
   document.querySelectorAll(`#star-pick-${i} button`).forEach((b, idx) => b.classList.toggle('on', idx < n));
   markDirty();
 }
-function addFaq() { D.faq.push({ q: '', a: '' }); save(D); goSec('faq'); }
-function removeFaq(i) { D.faq.splice(i, 1); save(D); renderAll(); goSec('faq'); }
-function addVal() { D.values.push({ icon: 'star', title: 'Valeur', desc: '' }); save(D); goSec('val'); }
-function removeVal(i) { D.values.splice(i, 1); save(D); renderAll(); goSec('val'); }
-function addPack() { D.packs.push({ emoji: '✨', title: 'Nouveau Pack', devisKey: 'Pack complet', items: [] }); save(D); goSec('pk'); }
-function removePack(i) { D.packs.splice(i, 1); save(D); renderAll(); goSec('pk'); }
+function addFaq() { D.faq.push({ q: '', a: '' }); save(D); pushSiteSettingsToCloud('', true); goSec('faq'); }
+function removeFaq(i) { D.faq.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('faq'); }
+function addVal() { D.values.push({ icon: 'star', title: 'Valeur', desc: '' }); save(D); pushSiteSettingsToCloud('', true); goSec('val'); }
+function removeVal(i) { D.values.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('val'); }
+function addPack() { D.packs.push({ emoji: '✨', title: 'Nouveau Pack', devisKey: 'Pack complet', items: [] }); save(D); pushSiteSettingsToCloud('', true); goSec('pk'); }
+function removePack(i) { D.packs.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('pk'); }
 function addKeyword() {
   const inp = document.getElementById('kw-new-input');
   const val = inp ? inp.value.trim() : '';
   if (!val) return;
-  if (!D.keywords.includes(val)) { D.keywords.push(val); save(D); renderAll(); goSec('kw'); }
+  if (!D.keywords.includes(val)) { D.keywords.push(val); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('kw'); }
 }
-function removeKeyword(i) { D.keywords.splice(i, 1); save(D); renderAll(); goSec('kw'); }
+function removeKeyword(i) { D.keywords.splice(i, 1); save(D); pushSiteSettingsToCloud('', true); renderAll(); goSec('kw'); }
 function updateColorPreview(i, hex) {
   const sw = document.getElementById(`pal-sw-${i}`);
   const chip = document.getElementById(`pal-chip-${i}`);
@@ -924,7 +935,7 @@ function goSec(id) {
   const m = document.getElementById('a-main');
   if (!m) return;
 
-  const localBanner = '<div class="adm-notice-bar warn"><span>الصور المرفوعة تُخزَّن مباشرة في Supabase Storage وتعمل من أي مكان، بينما تُحفظ نصوص الإعدادات حالياً داخل هذا المتصفح (يمكنك تحميل نسخة احتياطية JSON من قسم الإعدادات العامة).</span></div>';
+  const localBanner = `<div id="adm-settings-banner-slot">${getSettingsSyncBannerHTML()}</div>`;
 
   const S = {
     req: () => renderRequestsSec(),
@@ -951,7 +962,7 @@ function goSec(id) {
         <div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center">
           <button type="button" class="adm-btn adm-btn-soft" onclick="exportSiteConfig()">${ADM_IC.download}<span>تصدير الإعدادات (JSON)</span></button>
           <label class="adm-btn adm-btn-soft" style="margin:0;cursor:pointer">${ADM_IC.upload}<span>استيراد إعدادات</span><input type="file" accept=".json,application/json" style="display:none" onchange="importSiteConfig(this)"></label>
-          <button type="button" class="adm-btn adm-btn-danger" style="margin-right:auto" onclick="if(confirm('إعادة ضبط جميع نصوص وصور الموقع إلى الافتراضي؟')){rst();goSec('gen');}">${ADM_IC.refresh}<span>إعادة الضبط الافتراضي</span></button>
+          <button type="button" class="adm-btn adm-btn-danger" style="margin-right:auto" onclick="if(confirm('إعادة ضبط جميع نصوص وصور الموقع إلى الافتراضي؟')){rst();pushSiteSettingsToCloud('تمت إعادة الضبط ومزامنتها في Firestore', false);goSec('gen');}">${ADM_IC.refresh}<span>إعادة الضبط الافتراضي</span></button>
         </div>
       </div>`,
 
@@ -1198,7 +1209,12 @@ function commitSave(msg) {
   save(D);
   renderAll();
   setDirty(false);
-  toast(msg);
+  const fb = window.TWFirebase;
+  if (fb?.isConfigured() && authed && !localPreviewMode) {
+    pushSiteSettingsToCloud(msg + ' ومزامنته مع Firestore', false);
+  } else {
+    toast(msg);
+  }
 }
 function sGen() {
   D.company = v('e-c'); D.slogan = v('e-s');
@@ -1265,3 +1281,107 @@ function sCt() {
 }
 
 bindLoginEvents();
+
+
+/* ---------- FIRESTORE SITE SETTINGS SYNC ---------- */
+function getSettingsSyncBannerHTML() {
+  const fbReady = Boolean(window.TWFirebase?.isConfigured());
+  if (!fbReady || localPreviewMode) {
+    return '<div class="adm-notice-bar warn"><span>وضع محلي: التعديلات محفوظة في هذا المتصفح فقط حتى تسجّل الدخول بحساب الأدمن مع تفعيل Firebase.</span></div>';
+  }
+  if (cloudSettingsState === 'synced') {
+    return '<div class="adm-notice-bar"><span>متزامن مع Firebase Firestore (site_settings) وSupabase Storage — أي تعديل أو صورة تظهر لجميع الزوار ومن أي جهاز.</span></div>';
+  }
+  if (cloudSettingsState === 'missing') {
+    return '<div class="adm-notice-bar warn"><span>إعدادات الموقع الحالية محفوظة في هذا المتصفح ولم تُنشر بعد إلى Firestore. اضغط الزر لنقلها مع كل صورك المرفوعة.</span><button type="button" class="adm-btn adm-btn-gold adm-btn-sm" onclick="publishCurrentSettingsToCloud()">نشر الإعدادات الحالية إلى Firestore</button></div>';
+  }
+  if (cloudSettingsState === 'error') {
+    return `<div class="adm-notice-bar err"><span>${esc(cloudSettingsError || 'تعذرت مزامنة الإعدادات مع Firestore (تحقق من Rules لقسم site_settings).')}</span><button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="publishCurrentSettingsToCloud()">إعادة المحاولة</button></div>`;
+  }
+  return '<div class="adm-notice-bar"><span>جاري التحقق من مزامنة إعدادات الموقع مع Firestore...</span></div>';
+}
+
+function updateSettingsBannerDOM() {
+  const slot = document.getElementById('adm-settings-banner-slot');
+  if (slot) slot.innerHTML = getSettingsSyncBannerHTML();
+  updateLivePill();
+}
+
+window.onCloudSiteSettingsLoaded = (state, payload) => {
+  if (state === 'synced') {
+    cloudSettingsState = 'synced';
+    cloudSettingsError = '';
+  } else if (state === 'missing') {
+    cloudSettingsState = 'missing';
+    cloudSettingsError = '';
+  } else {
+    cloudSettingsState = 'error';
+    const code = payload?.code || '';
+    cloudSettingsError = code === 'permission-denied'
+      ? 'تم رفض الوصول إلى site_settings (permission-denied): حدّث قواعد Firestore Rules ثم اضغط Publish.'
+      : `تعذرت قراءة إعدادات الموقع من Firestore (${code || 'unknown'}).`;
+  }
+  updateSettingsBannerDOM();
+};
+
+async function syncCloudSettingsOnAdminLogin() {
+  const fb = window.TWFirebase;
+  if (!fb || !fb.isConfigured() || typeof fb.fetchSiteSettings !== 'function') return;
+  try {
+    const cloud = await fb.fetchSiteSettings();
+    if (cloud) {
+      cloudSettingsState = 'synced';
+      cloudSettingsError = '';
+      if (!sectionDirty) {
+        D = window.mergeSiteData ? window.mergeSiteData(cloud) : { ...defaults(), ...cloud };
+        save(D);
+        renderAll();
+        if (currentAdmSec !== 'req' && currentAdmSec !== 'inv' && window.location.hash.toLowerCase() === '#admin') {
+          goSec(currentAdmSec);
+        }
+      }
+    } else {
+      cloudSettingsState = 'missing';
+      cloudSettingsError = '';
+    }
+  } catch (err) {
+    cloudSettingsState = 'error';
+    cloudSettingsError = err?.code === 'permission-denied'
+      ? 'تم رفض الوصول إلى site_settings (permission-denied): حدّث قواعد Firestore Rules ثم اضغط Publish.'
+      : `تعذر جلب إعدادات الموقع من Firestore (${err?.code || 'unknown'}).`;
+  }
+  updateSettingsBannerDOM();
+}
+
+async function pushSiteSettingsToCloud(successMsg = '', silent = false) {
+  const fb = window.TWFirebase;
+  if (!fb || !fb.isConfigured() || !authed || localPreviewMode || typeof fb.saveSiteSettings !== 'function') return false;
+  if (cloudSettingsBusy) return false;
+  cloudSettingsBusy = true;
+  try {
+    await fb.saveSiteSettings(D);
+    cloudSettingsState = 'synced';
+    cloudSettingsError = '';
+    updateSettingsBannerDOM();
+    if (!silent && successMsg) toast(successMsg);
+    return true;
+  } catch (err) {
+    console.error('Firestore saveSiteSettings error:', err);
+    cloudSettingsState = 'error';
+    const code = err?.code || '';
+    cloudSettingsError = code === 'permission-denied'
+      ? 'تعذر حفظ الإعدادات في Firestore (permission-denied): تأكد من نشر قواعد Firestore Rules الجديدة لقسم site_settings.'
+      : `تعذرت مزامنة الإعدادات مع Firestore (${code || 'unknown'}).`;
+    updateSettingsBannerDOM();
+    toast(code === 'permission-denied'
+      ? 'حُفظ محلياً فقط — حدّث قواعد Firestore Rules لقسم site_settings'
+      : 'حُفظ محلياً — تعذرت المزامنة مع Firestore');
+    return false;
+  } finally {
+    cloudSettingsBusy = false;
+  }
+}
+
+async function publishCurrentSettingsToCloud() {
+  await pushSiteSettingsToCloud('تم نشر جميع إعدادات وصور الموقع إلى Firestore بنجاح', false);
+}

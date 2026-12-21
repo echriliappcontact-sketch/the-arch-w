@@ -1,9 +1,14 @@
 /* =====================================================================
    THE W ARCHITECTURE & DESIGN — INVOICE & DEVIS GENERATOR
-   Supports B2C / B2B grids, min-fee enforcement, A4 Print/PDF, WhatsApp
+   Synced with Firebase Firestore (invoices collection) + local fallback
    ===================================================================== */
 
 const INV_STORAGE_KEY = 'tw_invoices';
+
+let liveInvoices = [];
+let invoicesCloudReady = false;
+let invoicesLoadError = '';
+let unsubscribeInvoices = null;
 
 function loadSavedInvoices() {
   try {
@@ -14,6 +19,89 @@ function loadSavedInvoices() {
 
 function saveInvoicesList(list) {
   localStorage.setItem(INV_STORAGE_KEY, JSON.stringify(list));
+}
+
+function isInvoiceCloudActive() {
+  return Boolean(
+    window.TWFirebase?.isConfigured() &&
+    typeof authed !== 'undefined' && authed &&
+    (typeof localPreviewMode === 'undefined' || !localPreviewMode) &&
+    !invoicesLoadError
+  );
+}
+
+function getInvoicesPool() {
+  if (isInvoiceCloudActive() && invoicesCloudReady) return liveInvoices;
+  return loadSavedInvoices();
+}
+
+function getLocalOnlyInvoices() {
+  if (!isInvoiceCloudActive() || !invoicesCloudReady) return [];
+  const cloudIds = new Set(liveInvoices.map(x => x.id));
+  return loadSavedInvoices().filter(x => x && x.id && !cloudIds.has(x.id));
+}
+
+function startInvoicesListener() {
+  const fb = window.TWFirebase;
+  if (!fb || !fb.isConfigured() || typeof fb.subscribeInvoices !== 'function' || unsubscribeInvoices) return;
+  invoicesLoadError = '';
+  unsubscribeInvoices = fb.subscribeInvoices(
+    rows => {
+      liveInvoices = rows;
+      invoicesCloudReady = true;
+      invoicesLoadError = '';
+      if (rows.length || !getLocalOnlyInvoices().length) {
+        // احتفاظ بالفواتير المحلية غير المنقولة فقط أثناء دمجها في التخزين المؤقت
+        const cloudIds = new Set(rows.map(x => x.id));
+        const pendingLocal = loadSavedInvoices().filter(x => x && x.id && !cloudIds.has(x.id));
+        saveInvoicesList([...rows, ...pendingLocal]);
+      }
+      const badge = document.getElementById('inv-tab-cnt');
+      if (badge) badge.textContent = rows.length;
+      if (typeof currentAdmSec !== 'undefined' && currentAdmSec === 'inv' && invState.activeTab === 'history') {
+        const histSlot = document.getElementById('inv-history-slot');
+        if (histSlot) histSlot.innerHTML = renderInvoiceHistoryBodyHTML();
+      }
+    },
+    err => {
+      console.error('Invoices listener error:', err);
+      invoicesCloudReady = false;
+      invoicesLoadError = err?.code === 'permission-denied'
+        ? 'تم رفض الوصول إلى سجل الفواتير (permission-denied): حدّث قواعد Firestore Rules بإضافة قسم match /invoices/{invoiceId} ثم اضغط Publish.'
+        : `تعذر تحميل الفواتير من Firestore (${err?.code || 'unknown'}).`;
+      if (typeof currentAdmSec !== 'undefined' && currentAdmSec === 'inv' && invState.activeTab === 'history') {
+        const histSlot = document.getElementById('inv-history-slot');
+        if (histSlot) histSlot.innerHTML = renderInvoiceHistoryBodyHTML();
+      }
+    }
+  );
+}
+
+function stopInvoicesListener() {
+  if (unsubscribeInvoices) { unsubscribeInvoices(); unsubscribeInvoices = null; }
+  liveInvoices = [];
+  invoicesCloudReady = false;
+  invoicesLoadError = '';
+}
+
+async function migrateLocalInvoicesToCloud() {
+  const fb = window.TWFirebase;
+  const pending = getLocalOnlyInvoices();
+  if (!fb || !fb.isConfigured() || !pending.length) {
+    toast('لا توجد فواتير محلية بحاجة للنقل');
+    return;
+  }
+  try {
+    for (const inv of pending) {
+      await fb.saveInvoice(inv.id, inv);
+    }
+    toast(`تم نقل ${pending.length} فاتورة إلى Firestore بنجاح`);
+  } catch (err) {
+    console.error('Invoice migration error:', err);
+    toast(err?.code === 'permission-denied'
+      ? 'تعذر النقل: تأكد من نشر قواعد Firestore Rules الجديدة'
+      : 'تعذر نقل الفواتير حالياً');
+  }
 }
 
 function todayISO(offsetDays = 0) {
@@ -29,8 +117,9 @@ function generateDocNumber(docType = 'DEVIS') {
   const prefix = docType === 'FACTURE' ? 'FAC' : 'DEV';
   const year = new Date().getFullYear();
   const key = `${prefix}-${year}-`;
-  const maxNum = loadSavedInvoices().reduce((acc, inv) => {
-    const num = String(inv.docNumber || '');
+  const combined = [...liveInvoices, ...loadSavedInvoices()];
+  const maxNum = combined.reduce((acc, inv) => {
+    const num = String(inv?.docNumber || '');
     if (!num.startsWith(key)) return acc;
     const n = parseInt(num.slice(key.length), 10);
     return Number.isFinite(n) && n > acc ? n : acc;
@@ -434,9 +523,8 @@ function sendInvoiceWhatsApp() {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-function saveCurrentInvoice() {
+async function saveCurrentInvoice() {
   if (!invState.items.length) { toast('اختر خدمة واحدة على الأقل قبل الحفظ'); return; }
-  const list = loadSavedInvoices();
   const totals = calcInvoiceTotals();
   const record = {
     id: invState.editingId || ('inv_' + Date.now().toString(36)),
@@ -461,17 +549,34 @@ function saveCurrentInvoice() {
     grandTotal: totals.grandTotal
   };
 
-  const idx = list.findIndex(x => x.id === record.id);
-  if (idx > -1) list[idx] = record;
-  else list.unshift(record);
-  saveInvoicesList(list);
+  // حفظ محلي فوري كنسخة احتياطية
+  const localList = loadSavedInvoices();
+  const idx = localList.findIndex(x => x.id === record.id);
+  if (idx > -1) localList[idx] = record;
+  else localList.unshift(record);
+  saveInvoicesList(localList);
   invState.editingId = record.id;
-  toast(`تم حفظ ${record.docNumber} في سجل الفواتير`);
+
+  const fb = window.TWFirebase;
+  if (fb?.isConfigured() && typeof authed !== 'undefined' && authed && (typeof localPreviewMode === 'undefined' || !localPreviewMode)) {
+    try {
+      await fb.saveInvoice(record.id, record);
+      toast(`تم حفظ ${record.docNumber} في Firestore ومزامنتها بين أجهزتك`);
+    } catch (err) {
+      console.error('Save invoice Firestore error:', err);
+      toast(err?.code === 'permission-denied'
+        ? `حُفظت ${record.docNumber} محلياً فقط — حدّث Firestore Rules لقسم invoices`
+        : `حُفظت ${record.docNumber} محلياً — تعذرت المزامنة مع Firestore`);
+    }
+  } else {
+    toast(`تم حفظ ${record.docNumber} في السجل المحلي`);
+  }
   goSec('inv');
 }
 
 function loadSavedInvoice(id) {
-  const rec = loadSavedInvoices().find(x => x.id === id);
+  const pool = [...liveInvoices, ...loadSavedInvoices()];
+  const rec = pool.find(x => x.id === id);
   if (!rec) return;
   invState = {
     ...blankInvoiceState(),
@@ -485,9 +590,22 @@ function loadSavedInvoice(id) {
   toast(`تم فتح ${rec.docNumber}`);
 }
 
-function deleteSavedInvoice(id) {
-  if (!confirm('حذف هذه الفاتورة من السجل؟')) return;
+async function deleteSavedInvoice(id) {
+  if (!confirm('حذف هذه الفاتورة نهائياً من السجل؟')) return;
+  const fb = window.TWFirebase;
+  if (fb?.isConfigured() && typeof authed !== 'undefined' && authed && (typeof localPreviewMode === 'undefined' || !localPreviewMode)) {
+    try {
+      await fb.deleteInvoice(id);
+    } catch (err) {
+      console.error('Delete invoice error:', err);
+      toast(err?.code === 'permission-denied'
+        ? 'تعذر الحذف من Firestore — تحقق من Rules لقسم invoices'
+        : 'تعذر حذف الفاتورة من Firestore');
+      return;
+    }
+  }
   saveInvoicesList(loadSavedInvoices().filter(x => x.id !== id));
+  liveInvoices = liveInvoices.filter(x => x.id !== id);
   goSec('inv');
   toast('تم حذف الفاتورة');
 }
@@ -699,7 +817,7 @@ function renderInvoiceBuildHTML() {
         <div class="inv-action-stack">
           <button type="button" class="adm-btn adm-btn-gold span-2" onclick="setInvTab('preview')">معاينة الفاتورة الجاهزة للطباعة (A4)</button>
           <button type="button" class="adm-btn adm-btn-wa" onclick="sendInvoiceWhatsApp()">إرسال عبر WhatsApp</button>
-          <button type="button" class="adm-btn adm-btn-soft" onclick="saveCurrentInvoice()">حفظ في السجل</button>
+          <button type="button" class="adm-btn adm-btn-soft" onclick="saveCurrentInvoice()">حفظ في السحابة</button>
           <button type="button" class="adm-btn adm-btn-soft span-2" onclick="copyText(buildInvoiceTextSummary(), 'تم نسخ ملخص الفاتورة')">نسخ نص الفاتورة</button>
         </div>
       </div>
@@ -717,7 +835,7 @@ function renderInvoicePreviewHTML() {
     <div class="inv-preview-toolbar inv-no-print">
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="setInvTab('build')">→ العودة للتعديل</button>
-        <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="saveCurrentInvoice()">حفظ في السجل</button>
+        <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="saveCurrentInvoice()">حفظ في السحابة</button>
       </div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="copyText(buildInvoiceTextSummary(), 'تم نسخ ملخص الفاتورة')">نسخ الملخص</button>
@@ -834,44 +952,60 @@ function renderInvoicePreviewHTML() {
     </div>`;
 }
 
-function renderInvoiceHistoryHTML() {
-  const list = loadSavedInvoices();
-  if (!list.length) {
-    return `<div class="adm-card" style="text-align:center;padding:3rem 1.5rem;color:#7C7368">لا توجد فواتير أو عروض أسعار محفوظة بعد. أنشئ فاتورة واضغط <strong>حفظ في السجل</strong> لتظهر هنا.</div>`;
+function renderInvoiceHistoryBodyHTML() {
+  const list = getInvoicesPool();
+  const pendingLocal = getLocalOnlyInvoices();
+  let banner = '';
+
+  if (invoicesLoadError) {
+    banner = `<div class="adm-notice-bar err"><span>${esc(invoicesLoadError)}</span></div>`;
+  } else if (isInvoiceCloudActive() && invoicesCloudReady) {
+    banner = `<div class="adm-notice-bar"><span>متزامن مباشرة مع Firebase Firestore (invoices) — فواتيرك متاحة من هاتفك وحاسوبك.</span></div>`;
+    if (pendingLocal.length) {
+      banner += `<div class="adm-notice-bar warn"><span>لديك <strong>${pendingLocal.length}</strong> فاتورة محفوظة محلياً في هذا المتصفح ولم تُنقل بعد إلى Firestore.</span><button type="button" class="adm-btn adm-btn-gold adm-btn-sm" onclick="migrateLocalInvoicesToCloud()">نقل الفواتير المحلية إلى Firestore</button></div>`;
+    }
+  } else {
+    banner = `<div class="adm-notice-bar warn"><span>وضع التخزين المحلي المؤقت (سجّل الدخول بحساب الأدمن لمزامنة الفواتير مع Firestore).</span></div>`;
   }
-  return `
-    <div class="adm-notice-bar warn"><span>سجل الفواتير محفوظ محلياً داخل هذا المتصفح (localStorage).</span></div>
-    ${list.map(inv => `
-      <div class="inv-hist-card">
-        <div class="inv-hist-main">
-          <div>
-            <span class="inv-type-pill ${inv.docType === 'DEVIS' ? 'devis' : ''}">${esc(inv.docType)}</span>
-            <strong>${esc(inv.docNumber)} — ${esc(inv.client?.name || 'بدون اسم')}</strong>
-          </div>
-          <div class="meta">
-            ${esc(inv.issueDate)} · ${esc(inv.tier)} · ${(inv.items || []).length} بند
-            ${inv.client?.location ? ` · ${esc(inv.client.location)}` : ''}
-          </div>
+
+  if (!list.length) {
+    return `${banner}<div class="adm-card" style="text-align:center;padding:3rem 1.5rem;color:#7C7368">لا توجد فواتير أو عروض أسعار محفوظة بعد. أنشئ فاتورة واضغط <strong>حفظ في السحابة</strong> لتظهر هنا على جميع أجهزتك.</div>`;
+  }
+  return `${banner}${list.map(inv => `
+    <div class="inv-hist-card">
+      <div class="inv-hist-main">
+        <div>
+          <span class="inv-type-pill ${inv.docType === 'DEVIS' ? 'devis' : ''}">${esc(inv.docType)}</span>
+          <strong>${esc(inv.docNumber)} — ${esc(inv.client?.name || 'بدون اسم')}</strong>
         </div>
-        <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
-          <div class="inv-hist-amount">${fmtDA(inv.grandTotal || 0)}</div>
-          <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="loadSavedInvoice('${esc(inv.id)}')">فتح / تعديل</button>
-          <button type="button" class="adm-btn adm-btn-danger adm-btn-sm" onclick="deleteSavedInvoice('${esc(inv.id)}')">حذف</button>
+        <div class="meta">
+          ${esc(inv.issueDate)} · ${esc(inv.tier)} · ${(inv.items || []).length} بند
+          ${inv.client?.location ? ` · ${esc(inv.client.location)}` : ''}
         </div>
-      </div>`).join('')}`;
+      </div>
+      <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
+        <div class="inv-hist-amount">${fmtDA(inv.grandTotal || 0)}</div>
+        <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" data-id="${esc(inv.id)}" onclick="loadSavedInvoice(this.dataset.id)">فتح / تعديل</button>
+        <button type="button" class="adm-btn adm-btn-danger adm-btn-sm" data-id="${esc(inv.id)}" onclick="deleteSavedInvoice(this.dataset.id)">حذف</button>
+      </div>
+    </div>`).join('')}`;
 }
 
 function renderInvoiceSection() {
-  const savedCount = loadSavedInvoices().length;
+  const savedCount = getInvoicesPool().length;
   const tab = invState.activeTab || 'build';
   return `
     <div class="inv-tabs inv-no-print">
       <div class="inv-tab-group">
         <button type="button" class="inv-tab ${tab === 'build' ? 'on' : ''}" onclick="setInvTab('build')">إنشاء / تعديل الفاتورة</button>
         <button type="button" class="inv-tab ${tab === 'preview' ? 'on' : ''}" onclick="setInvTab('preview')">معاينة الطباعة (A4)</button>
-        <button type="button" class="inv-tab ${tab === 'history' ? 'on' : ''}" onclick="setInvTab('history')">السجل المحفوظ <span class="inv-cnt">${savedCount}</span></button>
+        <button type="button" class="inv-tab ${tab === 'history' ? 'on' : ''}" onclick="setInvTab('history')">السجل المحفوظ <span class="inv-cnt" id="inv-tab-cnt">${savedCount}</span></button>
       </div>
       <button type="button" class="adm-btn adm-btn-soft adm-btn-sm" onclick="startNewInvoice()">+ فاتورة جديدة</button>
     </div>
-    ${tab === 'preview' ? renderInvoicePreviewHTML() : (tab === 'history' ? renderInvoiceHistoryHTML() : renderInvoiceBuildHTML())}`;
+    ${tab === 'preview'
+      ? renderInvoicePreviewHTML()
+      : (tab === 'history'
+        ? `<div id="inv-history-slot">${renderInvoiceHistoryBodyHTML()}</div>`
+        : renderInvoiceBuildHTML())}`;
 }

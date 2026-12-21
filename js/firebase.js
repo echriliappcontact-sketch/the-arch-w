@@ -93,6 +93,13 @@ function buildPublicUrl(storagePath) {
   return `${baseUrl}/storage/v1/object/public/${bucket}/${encodeStoragePath(storagePath)}`;
 }
 
+function cleanFirestorePayload(obj) {
+  const copy = JSON.parse(JSON.stringify(obj || {}));
+  delete copy.updatedAt;
+  delete copy.updatedBy;
+  return copy;
+}
+
 function xhrUpload(storagePath, bodyBlob, contentType, originalName, onProgress) {
   const baseUrl = getSupabaseBaseUrl();
   const bucket = encodeURIComponent(SUPABASE_CONFIG.bucket);
@@ -143,7 +150,6 @@ function xhrUpload(storagePath, bodyBlob, contentType, originalName, onProgress)
   });
 }
 
-// ضغط الصور الكبيرة من الهاتف/الحاسوب مع الحفاظ على شفافية PNG وصيغ SVG/GIF
 async function optimizeImage(file, maxDim = 1600, quality = 0.86) {
   const type = String(file.type || '').toLowerCase();
   if (type.includes('svg') || type.includes('gif') || file.size < 160 * 1024) {
@@ -233,6 +239,7 @@ const TWFirebase = {
     return sdk.authMod.sendPasswordResetEmail(auth, email);
   },
 
+  // ---------- طلبات العملاء (service_requests) ----------
   createRequestRef() {
     if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
     const ref = sdk.fsMod.doc(sdk.fsMod.collection(db, 'service_requests'));
@@ -248,7 +255,6 @@ const TWFirebase = {
     return xhrUpload(storagePath, file, file.type || 'application/octet-stream', file.name, onProgress);
   },
 
-  // رفع صور الموقع (الشعارات، البانر، الخدمات) إلى requests/site-assets/... لتعمل مباشرة مع سياسة الرفع الحالية
   async uploadSiteImage(file, folder = 'general', maxDim = 1600, onProgress = null) {
     if (!this.isStorageConfigured()) {
       throw Object.assign(new Error('Storage not configured'), { code: 'storage/not-configured' });
@@ -309,6 +315,61 @@ const TWFirebase = {
   async deleteRequest(docId) {
     if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
     return sdk.fsMod.deleteDoc(sdk.fsMod.doc(db, 'service_requests', docId));
+  },
+
+  // ---------- إعدادات الموقع العامة (site_settings/main) ----------
+  async fetchSiteSettings() {
+    if (!this.isConfigured()) return null;
+    const snap = await sdk.fsMod.getDoc(sdk.fsMod.doc(db, 'site_settings', 'main'));
+    return snap.exists() ? snap.data() : null;
+  },
+
+  async saveSiteSettings(data) {
+    if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
+    const clean = cleanFirestorePayload(data);
+    await sdk.fsMod.setDoc(sdk.fsMod.doc(db, 'site_settings', 'main'), {
+      ...clean,
+      updatedAt: sdk.fsMod.serverTimestamp(),
+      updatedBy: auth?.currentUser?.email || ''
+    });
+    return true;
+  },
+
+  // ---------- سجل الفواتير وعروض الأسعار (invoices) ----------
+  subscribeInvoices(onData, onError) {
+    if (!this.isConfigured()) return () => {};
+    const q = sdk.fsMod.query(
+      sdk.fsMod.collection(db, 'invoices'),
+      sdk.fsMod.orderBy('savedAt', 'desc')
+    );
+    return sdk.fsMod.onSnapshot(
+      q,
+      snapshot => {
+        const rows = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+        onData(rows);
+      },
+      err => {
+        if (typeof onError === 'function') onError(err);
+      }
+    );
+  },
+
+  async saveInvoice(id, record) {
+    if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
+    const clean = cleanFirestorePayload(record);
+    clean.id = id;
+    if (!clean.savedAt) clean.savedAt = new Date().toISOString();
+    await sdk.fsMod.setDoc(sdk.fsMod.doc(db, 'invoices', id), {
+      ...clean,
+      updatedAt: sdk.fsMod.serverTimestamp(),
+      updatedBy: auth?.currentUser?.email || ''
+    });
+    return id;
+  },
+
+  async deleteInvoice(id) {
+    if (!this.isConfigured()) throw Object.assign(new Error('Firebase not configured'), { code: 'not-configured' });
+    return sdk.fsMod.deleteDoc(sdk.fsMod.doc(db, 'invoices', id));
   }
 };
 
