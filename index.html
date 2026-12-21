@@ -11,9 +11,10 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%231C1C1C'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia,serif' font-size='28' fill='%23FBF6F2'%3EW%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,300&family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=3">
-  <link rel="stylesheet" href="css/firebase.css?v=3">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,300&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/firebase.css?v=4">
+  <link rel="stylesheet" href="css/admin.css?v=4">
 </head>
 <body>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -254,44 +255,98 @@
   <a class="wa-float" id="wa-float" href="#" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"></a>
 
   <!-- ADMIN OVERLAY (Hidden, accessible via #admin) -->
-  <div id="adm-overlay">
+  <div id="adm-overlay" dir="rtl">
+    <!-- SPLIT ARCHITECTURAL LOGIN -->
     <div id="a-login" class="adm-login">
-      <div class="login-box">
-        <h2>Administration</h2>
-        <p class="sub">THE W Architecture & Design</p>
-        <div id="adm-config-banner" class="adm-config-banner" style="display:none"></div>
-        <div class="adm-login-fields">
-          <input type="email" id="adm-email" placeholder="E-mail administrateur" autocomplete="username" dir="ltr">
-          <input type="password" id="adm-pass" placeholder="Mot de passe" autocomplete="current-password" dir="ltr">
+      <div class="adm-login-showcase">
+        <div class="adm-showcase-grid"></div>
+        <div class="adm-showcase-inner">
+          <div class="adm-showcase-mark">W</div>
+          <span class="adm-showcase-tag">STUDIO MANAGEMENT</span>
+          <h1>THE W<br>Architecture & Design</h1>
+          <p>لوحة التحكم المركزية لاستقبال طلبات العملاء، معاينة الملفات الهندسية، وإدارة محتوى وهوية الموقع بسهولة من الهاتف أو الحاسوب.</p>
+          <div class="adm-showcase-pills">
+            <span>إدارة الطلبات الحية</span>
+            <span>رفع صور مباشر</span>
+            <span>تصدير CSV</span>
+          </div>
         </div>
-        <button type="button" class="lbtn" id="pw-btn">Connexion</button>
-        <div class="adm-login-links">
-          <button type="button" class="adm-link-btn" id="adm-forgot">Mot de passe oublié ?</button>
-          <button type="button" class="adm-link-btn" id="adm-back-site">Retour au site</button>
+      </div>
+      <div class="adm-login-pane">
+        <div class="login-box">
+          <div class="adm-login-mobile-brand">THE W</div>
+          <h2>تسجيل دخول الإدارة</h2>
+          <p class="sub">أدخل بريدك الإلكتروني وكلمة مرور حساب Firebase</p>
+          <div id="adm-config-banner" class="adm-config-banner" style="display:none"></div>
+          <div class="adm-login-fields">
+            <div class="adm-in-wrap">
+              <label for="adm-email">البريد الإلكتروني</label>
+              <input type="email" id="adm-email" placeholder="admin@email.com" autocomplete="username" dir="ltr">
+            </div>
+            <div class="adm-in-wrap">
+              <label for="adm-pass">كلمة المرور</label>
+              <div class="adm-pass-row">
+                <input type="password" id="adm-pass" placeholder="••••••••" autocomplete="current-password" dir="ltr">
+                <button type="button" class="adm-eye-btn" id="adm-toggle-pw" aria-label="إظهار كلمة المرور"></button>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="lbtn" id="pw-btn">دخول إلى لوحة التحكم</button>
+          <div class="adm-login-links">
+            <button type="button" class="adm-link-btn" id="adm-forgot">نسيت كلمة المرور؟</button>
+            <button type="button" class="adm-link-btn" id="adm-back-site">العودة إلى الموقع ←</button>
+          </div>
+          <button type="button" class="adm-local-btn" id="adm-local-btn" style="display:none">معاينة محلية مؤقتة (بدون Firebase)</button>
+          <div class="login-err" id="pw-err"></div>
         </div>
-        <button type="button" class="adm-local-btn" id="adm-local-btn" style="display:none">معاينة محلية مؤقتة (بدون Firebase)</button>
-        <div class="login-err" id="pw-err"></div>
       </div>
     </div>
+
+    <!-- MODERN ADMIN WORKSPACE -->
     <div id="a-dash" class="adm-dash">
-      <button type="button" class="mob-menu" id="mob-menu" aria-label="Menu Admin">☰</button>
       <div class="adm-backdrop" id="adm-backdrop"></div>
       <aside class="adm-side" id="a-side">
-        <div class="brand">
-          <h3>THE W</h3>
-          <p>Admin Panel</p>
-          <small id="adm-user-email" class="adm-user-email"></small>
+        <div class="adm-side-brand">
+          <div class="adm-side-logo">W</div>
+          <div>
+            <h3>THE W</h3>
+            <p>Architecture & Design</p>
+          </div>
         </div>
-        <ul class="side-nav" id="s-nav"></ul>
+        <nav class="adm-side-scroll" id="s-nav"></nav>
+        <div class="adm-side-user">
+          <div class="adm-user-avatar" id="adm-user-avatar">A</div>
+          <div class="adm-user-meta">
+            <strong>المدير</strong>
+            <small id="adm-user-email"></small>
+          </div>
+          <button type="button" class="adm-logout-ic" id="lo-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج"></button>
+        </div>
       </aside>
-      <main class="adm-main" id="a-main"></main>
+      <main class="adm-main" id="a-main-shell">
+        <header class="adm-topbar" id="adm-topbar">
+          <div class="adm-topbar-start">
+            <button type="button" class="adm-burger" id="mob-menu" aria-label="القائمة">☰</button>
+            <div>
+              <h1 id="adm-page-title">الطلبات الواردة</h1>
+              <p id="adm-page-sub">إدارة استمارات العملاء والمرفقات</p>
+            </div>
+          </div>
+          <div class="adm-topbar-end">
+            <span class="adm-live-pill" id="adm-live-pill"><i></i><span>متصل</span></span>
+            <button type="button" class="adm-top-btn" onclick="closeAdm(false)">معاينة الموقع</button>
+          </div>
+        </header>
+        <div class="adm-content" id="a-main"></div>
+        <div class="adm-savebar" id="adm-savebar"></div>
+      </main>
     </div>
   </div>
 
-  <script src="data/defaults.js"></script>
-  <script type="module" src="js/firebase.js?v=3"></script>
-  <script src="js/devis.js?v=3"></script>
-  <script src="js/admin.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="data/defaults.js?v=4"></script>
+  <script type="module" src="js/firebase.js?v=4"></script>
+  <script src="js/devis.js?v=4"></script>
+  <script src="js/admin.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>

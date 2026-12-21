@@ -56,7 +56,11 @@ function handleContactSubmit(e) {
 }
 
 function renderAll() {
-  document.getElementById('nav-logo-img').src = safeUrl(D.logoUrl);
+  const logoSrc = safeUrl(D.logoUrl);
+  const navImg = document.getElementById('nav-logo-img');
+  if (navImg) {
+    navImg.src = logoSrc || defaults().logoUrl;
+  }
   rHero(); rHomeSrv(); rWhy(); rProcess(); rPortfolio(); rTestimonials();
   rFAQ(); rAbout(); rAllSrv(); rPacks(); rContactInfo(); rFooter(); rWAFloat();
   document.querySelectorAll('.wa-ic-slot, #cta-wa-ic').forEach(el => { el.innerHTML = SVG.wa; });
@@ -64,11 +68,13 @@ function renderAll() {
 }
 
 function rHero() {
+  const bg = safeUrl(D.hero.bg) || defaults().hero.bg;
+  const logo = safeUrl(D.logoUrl);
   document.getElementById('hero-sec').innerHTML = `
-    <div class="hero-bg"><img src="${safeUrl(D.hero.bg)}" alt="${esc(D.company)}"></div>
+    <div class="hero-bg"><img src="${bg}" alt="${esc(D.company)}"></div>
     <div class="hero-grid-overlay"></div>
     <div class="hero-content">
-      <img class="logo-hero" src="${safeUrl(D.logoUrl)}" alt="${esc(D.company)}">
+      ${logo ? `<img class="logo-hero" src="${logo}" alt="${esc(D.company)}">` : ''}
       <div class="pre">${esc(D.slogan)}</div>
       <h1>${esc(D.hero.title)}</h1>
       <div class="sub">${esc(D.hero.subtitle)}</div>
@@ -81,14 +87,14 @@ function rHero() {
 }
 
 function srvCard(s, i, full) {
-  const bg = SRV_BG[i % SRV_BG.length];
+  const bg = safeUrl(s.image) || SRV_BG[i % SRV_BG.length];
   const items = (s.items || []).slice(0, full ? 99 : 4);
   const mappedService = SRV_TO_DEVIS[i] || s.title;
   return `
     <div class="srv-card rv">
       <div class="srv-card-img">
-        <img src="${safeUrl(bg)}" alt="${esc(s.title)}" loading="lazy">
-        <span class="srv-card-num">0${i + 1}</span>
+        <img src="${bg}" alt="${esc(s.title)}" loading="lazy">
+        <span class="srv-card-num">${String(i + 1).padStart(2, '0')}</span>
         <div class="ic-wrap">${SVG[s.icon] || SVG.building}</div>
       </div>
       <div class="srv-card-body">
@@ -185,11 +191,13 @@ function rAbout() {
     </div>`).join('');
   document.getElementById('kw-pills').innerHTML = D.keywords.map(k => `<span class="pill">${esc(k)}</span>`).join('');
   const L = D.logos;
+  const pUrl = safeUrl(L.principal.url);
+  const sUrl = safeUrl(L.secondary.url);
   document.getElementById('brand-grid').innerHTML = `
-    <div class="brand-card rv"><div class="label">${esc(L.principal.title)}</div><img src="${safeUrl(L.principal.url)}" alt="Logo principal" onerror="this.style.opacity='.2'"></div>
-    <div class="brand-card rv rv1"><div class="label">${esc(L.secondary.title)}</div><img src="${safeUrl(L.secondary.url)}" alt="Logo secondaire" onerror="this.style.opacity='.2'"></div>
-    <div class="brand-card rv rv2"><div class="label">${esc(L.icons.title)}</div><div class="icons-row">${L.icons.urls.map(u => `<img src="${safeUrl(u)}" alt="Icône" onerror="this.style.opacity='.2'">`).join('')}</div></div>
-    <div class="brand-card rv rv3"><div class="label">${esc(L.mono.title)}</div><div class="mono-row">${L.mono.urls.map(u => `<img src="${safeUrl(u)}" alt="Monogramme" onerror="this.style.opacity='.2'">`).join('')}</div></div>`;
+    <div class="brand-card rv"><div class="label">${esc(L.principal.title)}</div>${pUrl ? `<img src="${pUrl}" alt="Logo principal" onerror="this.style.opacity='.2'">` : '<p style="font-size:.75rem;color:var(--taupe-dark)">—</p>'}</div>
+    <div class="brand-card rv rv1"><div class="label">${esc(L.secondary.title)}</div>${sUrl ? `<img src="${sUrl}" alt="Logo secondaire" onerror="this.style.opacity='.2'">` : '<p style="font-size:.75rem;color:var(--taupe-dark)">—</p>'}</div>
+    <div class="brand-card rv rv2"><div class="label">${esc(L.icons.title)}</div><div class="icons-row">${(L.icons.urls || []).map(u => safeUrl(u) ? `<img src="${safeUrl(u)}" alt="Icône" onerror="this.style.opacity='.2'">` : '').join('')}</div></div>
+    <div class="brand-card rv rv3"><div class="label">${esc(L.mono.title)}</div><div class="mono-row">${(L.mono.urls || []).map(u => safeUrl(u) ? `<img src="${safeUrl(u)}" alt="Monogramme" onerror="this.style.opacity='.2'">` : '').join('')}</div></div>`;
   document.getElementById('identity-bottom').innerHTML = `
     <div class="rv">
       <div class="sec-label" style="margin-bottom:1.4rem">Palette (cliquer pour copier)</div>
@@ -213,7 +221,7 @@ function rPacks() {
   document.getElementById('packs-grid').innerHTML = D.packs.map(p => `
     <div class="pack-card rv">
       <h3>${esc(p.emoji || '')} ${esc(p.title)}</h3>
-      <ul>${p.items.map(it => `<li>${esc(it)}</li>`).join('')}</ul>
+      <ul>${(p.items || []).map(it => `<li>${esc(it)}</li>`).join('')}</ul>
       <button type="button" class="btn btn-dark btn-sm" data-preselect="${esc(p.devisKey || 'Pack complet')}" onclick="goDevisWithService(this.dataset.preselect)">Choisir ce pack</button>
     </div>`).join('');
 }
@@ -239,11 +247,12 @@ function rContactInfo() {
 
 function rFooter() {
   const c = D.contact, f = D.footer;
+  const logo = safeUrl(D.logoUrl) || defaults().logoUrl;
   document.getElementById('footer').innerHTML = `
     <div class="footer-top">
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="${safeUrl(D.logoUrl)}" alt="${esc(D.company)}">
+          <img src="${logo}" alt="${esc(D.company)}">
           <h3>${esc(D.company)}</h3>
           <div class="tagline">${esc(f.tagline)}</div>
           <p>${esc(D.about.text.substring(0, 125))}...</p>
