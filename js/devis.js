@@ -1,3 +1,7 @@
+const MAX_UPLOAD_FILES = 10;
+const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
+const ALLOWED_EXT_RE = /\.(pdf|jpg|jpeg|png|webp|dwg|dxf|zip|rar|doc|docx)$/i;
+
 function blankDraft() {
   return {
     step: 1,
@@ -8,7 +12,7 @@ function blankDraft() {
     country: '', wilaya: '', commune: '',
     projectStatus: '',
     services: [], serviceScope: '', description: '',
-    hasDocs: '', files: [],
+    hasDocs: '',
     startWhen: '', hasDeadline: '', deadlineDetails: '',
     commPref: '', source: '', sourceOther: ''
   };
@@ -23,8 +27,7 @@ function loadDraft() {
       ...blankDraft(),
       ...p,
       submitted: false,
-      services: Array.isArray(p.services) ? p.services : [],
-      files: Array.isArray(p.files) ? p.files : []
+      services: Array.isArray(p.services) ? p.services : []
     };
   } catch (e) {
     return blankDraft();
@@ -32,8 +35,11 @@ function loadDraft() {
 }
 
 let formState = loadDraft();
+let selectedFiles = [];
 let maxStepReached = formState.step || 1;
 let lastSubmitted = null;
+let isSubmittingDevis = false;
+let submitErrorMsg = '';
 
 function saveDraft() {
   try {
@@ -50,6 +56,7 @@ function goDevisWithService(svc) {
   }
   formState.submitted = false;
   formState.step = 1;
+  submitErrorMsg = '';
   goPage('devis');
   toast('تم تحديد الخدمة تلقائياً في الخطوة 3 — أكمل بياناتك');
 }
@@ -112,7 +119,7 @@ function renderDevis() {
       <div class="devis-stepper">
         ${DEVIS_STEPS.map(s => {
           const cls = s.id === formState.step ? 'active' : (s.id < formState.step ? 'done' : '');
-          return `<button type="button" class="step-dot ${cls}" onclick="jumpStep(${s.id})" aria-label="الخطوة ${s.id}: ${esc(s.ar)}">
+          return `<button type="button" class="step-dot ${cls}" ${isSubmittingDevis ? 'disabled' : ''} onclick="jumpStep(${s.id})" aria-label="الخطوة ${s.id}: ${esc(s.ar)}">
             <span class="num">${s.id < formState.step ? '✓' : s.id}</span>
             <span class="lbl">${esc(s.short)}</span>
           </button>`;
@@ -126,18 +133,28 @@ function renderDevis() {
         <span>${cur.id}. ${esc(cur.fr)}</span>
       </div>
       ${renderStepFields(formState.step)}
+      <div id="dq-upload-status"></div>
     </div>
+    ${submitErrorMsg ? `
+      <div class="submit-err-box">
+        <strong>تعذر إكمال الإرسال</strong>
+        <p>${esc(submitErrorMsg)}</p>
+        <div class="submit-err-actions">
+          <button type="button" class="btn btn-dark" onclick="submitDevis(false)">إعادة المحاولة</button>
+          ${selectedFiles.length ? `<button type="button" class="btn btn-outline-dark" onclick="submitDevis(true)">إرسال الطلب بدون ملفات (وإرسالها عبر WhatsApp لاحقاً)</button>` : ''}
+        </div>
+      </div>` : ''}
     <div class="devis-foot">
       <div>
         ${formState.step > 1
-          ? `<button type="button" class="btn btn-outline-dark" onclick="prevStep()">→ السابق</button>`
-          : `<button type="button" class="text-link-btn" onclick="resetDevis()">مسح الإجابات</button>`}
+          ? `<button type="button" class="btn btn-outline-dark" ${isSubmittingDevis ? 'disabled' : ''} onclick="prevStep()">→ السابق</button>`
+          : `<button type="button" class="text-link-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="resetDevis()">مسح الإجابات</button>`}
       </div>
       <div class="devis-step-count">الخطوة ${formState.step} من 6</div>
       <div>
         ${formState.step < 6
           ? `<button type="button" class="btn btn-dark" onclick="nextStep()">التالي ←</button>`
-          : `<button type="button" class="btn btn-taupe" onclick="submitDevis()">تأكيد وإرسال الطلب ✓</button>`}
+          : `<button type="button" class="btn btn-taupe" id="dq-submit-btn" ${isSubmittingDevis ? 'disabled' : ''} onclick="submitDevis(false)">${isSubmittingDevis ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب ✓'}</button>`}
       </div>
     </div>`;
 
@@ -221,6 +238,7 @@ function renderStepFields(step) {
   }
 
   if (step === 4) {
+    const canUpload = Boolean(window.TWFirebase?.isStorageConfigured());
     return `
       <div class="dq-field" id="f-hasDocs">
         <div class="dq-label"><span class="dq-num">11</span> هل تتوفر لديكم مخططات أو صور أو وثائق متعلقة بالمشروع؟ <span class="dq-req">*</span></div>
@@ -232,12 +250,14 @@ function renderStepFields(step) {
         <div class="dropzone" id="dq-dropzone" tabindex="0" role="button" onclick="document.getElementById('dq-file-input').click()">
           ${SVG.upload}
           <p>اضغط لاختيار الملفات أو اسحبها وأفلتها هنا</p>
-          <small>PDF, JPG, PNG, DWG, DXF, ZIP, DOC — تُسجَّل أسماء الملفات ضمن ملخص طلبك</small>
+          <small>PDF, JPG, PNG, WEBP, DWG, DXF, ZIP, RAR, DOC — حتى ${MAX_UPLOAD_FILES} ملفات (${formatBytes(MAX_FILE_SIZE_BYTES)} لكل ملف)</small>
           <input type="file" id="dq-file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dwg,.dxf,.zip,.rar,.doc,.docx" style="display:none" onchange="addFiles(this.files);this.value=''">
         </div>
         <div class="file-list" id="dq-file-list">${renderFileList()}</div>
         <div class="file-note">
-          <strong>ملاحظة تقنية:</strong> لأن الإرسال يتم مباشرة عبر WhatsApp أو البريد الإلكتروني بدون خادم تخزين، سيتم إدراج أسماء الملفات التي اخترتها تلقائياً داخل ملخص الطلب لتتذكر إرفاقها مباشرة داخل المحادثة أو الرسالة.
+          ${canUpload
+            ? 'تُرفع الملفات تلقائياً عند الضغط على <strong>تأكيد وإرسال الطلب</strong> في الخطوة الأخيرة (يرجى عدم تحديث الصفحة قبل إتمام الإرسال).'
+            : 'تُحفظ أسماء الملفات المختارة ضمن ملخص طلبك لتتمكن من إرسالها مباشرة عبر WhatsApp أو البريد الإلكتروني بعد التأكيد.'}
         </div>
       </div>`;
   }
@@ -259,6 +279,7 @@ function renderStepFields(step) {
       </div>`;
   }
 
+  const canUpload = Boolean(window.TWFirebase?.isStorageConfigured());
   return `
     <div class="dq-field" id="f-commPref">
       <div class="dq-label"><span class="dq-num">15</span> ما وسيلة التواصل المفضلة لديكم؟ <span class="dq-req">*</span></div>
@@ -272,7 +293,12 @@ function renderStepFields(step) {
         <input class="dq-input" placeholder="اذكر كيف تعرفتم علينا..." value="${esc(formState.sourceOther)}" oninput="setVal('sourceOther', this.value)">
       </div>
       <div class="dq-err">يرجى اختيار كيفية التعرف علينا.</div>
-    </div>`;
+    </div>
+    ${selectedFiles.length
+      ? `<div class="file-note">${canUpload
+          ? `سيتم رفع <strong>${selectedFiles.length}</strong> ملف مرفق مع طلبك فور الضغط على "تأكيد وإرسال الطلب".`
+          : `تم تسجيل أسماء <strong>${selectedFiles.length}</strong> ملف ضمن طلبك لإرسالها لاحقاً عبر WhatsApp أو البريد الإلكتروني.`}</div>`
+      : ''}`;
 }
 
 function setVal(key, val) {
@@ -310,8 +336,8 @@ function toggleMulti(field, val) {
 }
 
 function renderFileList() {
-  if (!formState.files.length) return '';
-  return formState.files.map((f, idx) => `
+  if (!selectedFiles.length) return '';
+  return selectedFiles.map((f, idx) => `
     <div class="file-chip">
       <span>📎 ${esc(f.name)}</span>
       <div style="display:flex;align-items:center;gap:.5rem">
@@ -322,19 +348,28 @@ function renderFileList() {
 }
 
 function addFiles(fileList) {
-  Array.from(fileList || []).forEach(f => {
-    if (!formState.files.some(x => x.name === f.name && x.size === f.size)) {
-      formState.files.push({ name: f.name, size: f.size });
+  const incoming = Array.from(fileList || []);
+  let rejected = 0;
+  for (const f of incoming) {
+    if (selectedFiles.length >= MAX_UPLOAD_FILES) {
+      toast(`الحد الأقصى ${MAX_UPLOAD_FILES} ملفات`);
+      break;
     }
-  });
-  saveDraft();
+    if (!ALLOWED_EXT_RE.test(f.name) || f.size === 0 || f.size > MAX_FILE_SIZE_BYTES) {
+      rejected++;
+      continue;
+    }
+    if (!selectedFiles.some(x => x.name === f.name && x.size === f.size)) {
+      selectedFiles.push(f);
+    }
+  }
+  if (rejected) toast(`تم استبعاد ${rejected} ملف (صيغة غير مدعومة أو أكبر من 15MB)`);
   const el = document.getElementById('dq-file-list');
   if (el) el.innerHTML = renderFileList();
 }
 
 function removeFile(idx) {
-  formState.files.splice(idx, 1);
-  saveDraft();
+  selectedFiles.splice(idx, 1);
   const el = document.getElementById('dq-file-list');
   if (el) el.innerHTML = renderFileList();
 }
@@ -347,12 +382,14 @@ function bindDropzone() {
   dz.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 }
 
-function validateStep(step) {
+function validateStep(step, silent = false) {
   let ok = true;
   const markErr = (id) => {
     ok = false;
-    const el = document.getElementById(id);
-    if (el) el.classList.add('error');
+    if (!silent) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('error');
+    }
   };
   if (step === 1) {
     if (formState.fullName.trim().length < 2) markErr('f-fullName');
@@ -376,7 +413,7 @@ function validateStep(step) {
     if (!formState.commPref) markErr('f-commPref');
     if (!formState.source) markErr('f-source');
   }
-  if (!ok) {
+  if (!ok && !silent) {
     const first = document.querySelector('#devis-shell .dq-field.error');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('يرجى إكمال الحقول المطلوبة للمتابعة');
@@ -398,6 +435,7 @@ function nextStep() {
 function prevStep() {
   if (formState.step > 1) {
     formState.step--;
+    submitErrorMsg = '';
     saveDraft();
     renderDevis();
     document.getElementById('devis-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -407,6 +445,7 @@ function prevStep() {
 function jumpStep(target) {
   if (target < formState.step) {
     formState.step = target;
+    submitErrorMsg = '';
     saveDraft();
     renderDevis();
   } else if (target <= maxStepReached && validateStep(formState.step)) {
@@ -416,7 +455,7 @@ function jumpStep(target) {
   }
 }
 
-function buildSubmissionObject() {
+function buildPayload(requestCode, attachments = []) {
   const role = formState.clientRole === 'أخرى' && formState.clientRoleOther.trim()
     ? `أخرى (${formState.clientRoleOther.trim()})` : formState.clientRole;
   const pType = formState.projectType === 'Autre' && formState.projectTypeOther.trim()
@@ -427,8 +466,8 @@ function buildSubmissionObject() {
     ? `أخرى (${formState.sourceOther.trim()})` : formState.source;
   const locParts = [formState.country, formState.wilaya, formState.commune].map(s => s.trim()).filter(Boolean);
   return {
-    id: 'TW-' + Date.now().toString().slice(-6),
-    createdAt: new Date().toISOString(),
+    requestCode,
+    clientCreatedAt: new Date().toISOString(),
     status: 'new',
     fullName: formState.fullName.trim(),
     phone: formState.phone.trim(),
@@ -441,7 +480,7 @@ function buildSubmissionObject() {
     serviceScope: formState.serviceScope,
     description: formState.description.trim(),
     hasDocs: formState.hasDocs,
-    files: formState.files.map(f => `${f.name} (${formatBytes(f.size)})`),
+    attachments,
     startWhen: formState.startWhen,
     deadline,
     commPref: formState.commPref,
@@ -449,10 +488,21 @@ function buildSubmissionObject() {
   };
 }
 
+function formatAttachmentNames(r) {
+  if (Array.isArray(r.attachments) && r.attachments.length) {
+    return r.attachments
+      .map(a => `${a.name} (${formatBytes(a.size || 0)})${a.url ? ` — ${a.url}` : ''}`)
+      .join(' | ');
+  }
+  if (Array.isArray(r.files) && r.files.length) return r.files.join(' | ');
+  return 'لا توجد (ستُرسل لاحقاً إن وُجدت)';
+}
+
 function formatDevisMessage(r) {
+  const code = r.requestCode || r.id || 'TW';
   return [
     `*طلب خدمة جديد — THE W Architecture & Design*`,
-    `رقم الطلب: ${r.id}`,
+    `رقم الطلب: ${code}`,
     ``,
     `*1. معلومات العميل:*`,
     `• الاسم الكامل: ${r.fullName}`,
@@ -466,13 +516,13 @@ function formatDevisMessage(r) {
     `• الوضعية الحالية: ${r.projectStatus}`,
     ``,
     `*3. طبيعة الطلب:*`,
-    `• الخدمات المطلوبة: ${r.services.join(' / ')}`,
+    `• الخدمات المطلوبة: ${(r.services || []).join(' / ')}`,
     `• نطاق الخدمات: ${r.serviceScope}`,
     `• شرح الطلب: ${r.description}`,
     ``,
     `*4. الوثائق المتوفرة:*`,
     `• توفر الوثائق: ${r.hasDocs}`,
-    `• الملفات المختارة: ${r.files.length ? r.files.join(' | ') : 'لا توجد (ستُرسل لاحقاً إن وُجدت)'}`,
+    `• الملفات المرفقة: ${formatAttachmentNames(r)}`,
     ``,
     `*5. الآجال:*`,
     `• موعد البدء المفضل: ${r.startWhen}`,
@@ -484,36 +534,157 @@ function formatDevisMessage(r) {
   ].join('\n');
 }
 
-function submitDevis() {
-  if (!validateStep(6)) return;
-  const rec = buildSubmissionObject();
-  const all = loadRequests();
-  all.unshift(rec);
-  saveRequests(all);
-  lastSubmitted = rec;
-  formState.submitted = true;
-  localStorage.removeItem('tw_draft');
+function setUploadUI(title, pct, sub) {
+  const box = document.getElementById('dq-upload-status');
+  if (!box) return;
+  if (!title) { box.innerHTML = ''; return; }
+  box.innerHTML = `
+    <div class="upload-box">
+      <div class="upload-box-title"><span>${esc(title)}</span><span>${pct}%</span></div>
+      <div class="upload-track"><div class="upload-fill" style="width:${pct}%"></div></div>
+      <div class="upload-sub">${esc(sub || '')}</div>
+    </div>`;
+}
+
+function mapSubmitError(err) {
+  const code = err?.code || '';
+  if (code === 'storage/unauthorized') {
+    return 'تم رفض رفع الملف (تحقق من سياسة RLS الخاصة برفع الملفات في Supabase Storage).';
+  }
+  if (code === 'storage/bucket-not-found') {
+    return 'لم يتم العثور على مساحة التخزين (تأكد من اسم الـ Bucket وتفعيله كـ Public).';
+  }
+  if (code === 'storage/too-large') {
+    return 'حجم أحد الملفات يتجاوز الحد المسموح به.';
+  }
+  if (code === 'permission-denied') {
+    return 'رفضت قاعدة البيانات حفظ الطلب (تحقق من قواعد Firestore Rules).';
+  }
+  if (code === 'storage/network' || code === 'unavailable' || code === 'auth/network-request-failed') {
+    return 'انقطع الاتصال بالإنترنت أثناء إرسال الطلب. يرجى إعادة المحاولة.';
+  }
+  return 'حدث خطأ أثناء إرسال الطلب. يمكنك إعادة المحاولة أو الإرسال بدون ملفات ثم إرسالها عبر WhatsApp.';
+}
+
+async function submitDevis(skipFiles = false) {
+  if (isSubmittingDevis) return;
+  for (let s = 1; s <= 6; s++) {
+    if (!validateStep(s, s !== formState.step)) {
+      formState.step = s;
+      renderDevis();
+      validateStep(s, false);
+      return;
+    }
+  }
+
+  submitErrorMsg = '';
+  const fb = window.TWFirebase;
+  const requestCode = 'TW-' + Date.now().toString().slice(-6);
+
+  if (!fb || !fb.isConfigured()) {
+    const localRec = {
+      docId: requestCode,
+      ...buildPayload(requestCode, selectedFiles.map(f => ({ name: f.name, size: f.size, path: '', url: '', provider: 'manual' }))),
+      localOnly: true
+    };
+    const all = loadRequests();
+    all.unshift(localRec);
+    saveRequests(all);
+    lastSubmitted = localRec;
+    formState.submitted = true;
+    localStorage.removeItem('tw_draft');
+    renderDevis();
+    toast('جهّزنا ملخص الطلب — يرجى إرساله عبر WhatsApp لتأكيد الاستلام');
+    return;
+  }
+
+  isSubmittingDevis = true;
   renderDevis();
-  document.getElementById('devis-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  toast('تم تجهيز طلبك وحفظه بنجاح');
+
+  try {
+    const { id: docId, ref: docRef } = fb.createRequestRef();
+    const uploadedAttachments = [];
+    const storageReady = fb.isStorageConfigured();
+    let filesPendingManually = false;
+
+    if (!skipFiles && selectedFiles.length) {
+      if (storageReady) {
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const f = selectedFiles[i];
+          setUploadUI(`جاري رفع الملف ${i + 1} من ${selectedFiles.length}`, 0, f.name);
+          const meta = await fb.uploadFile(docId, f, i, pct => {
+            setUploadUI(`جاري رفع الملف ${i + 1} من ${selectedFiles.length}`, pct, f.name);
+          });
+          uploadedAttachments.push(meta);
+        }
+      } else {
+        filesPendingManually = true;
+        selectedFiles.forEach(f => {
+          uploadedAttachments.push({
+            name: f.name,
+            size: f.size,
+            contentType: f.type || 'application/octet-stream',
+            path: '',
+            url: '',
+            provider: 'manual'
+          });
+        });
+      }
+    }
+
+    setUploadUI('جاري حفظ تفاصيل طلبك...', 100, requestCode);
+    const payload = buildPayload(requestCode, uploadedAttachments);
+    await fb.saveRequest(docRef, payload);
+
+    lastSubmitted = {
+      docId,
+      ...payload,
+      localOnly: false,
+      skippedFiles: (skipFiles && selectedFiles.length > 0) || filesPendingManually
+    };
+    selectedFiles = [];
+    formState.submitted = true;
+    isSubmittingDevis = false;
+    localStorage.removeItem('tw_draft');
+    renderDevis();
+    document.getElementById('devis-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('تم استلام طلبك بنجاح');
+  } catch (err) {
+    console.error('Submit error:', err);
+    isSubmittingDevis = false;
+    submitErrorMsg = mapSubmitError(err);
+    renderDevis();
+  }
 }
 
 function renderDevisDone(r) {
+  const code = r.requestCode || r.id;
+  const isLocal = Boolean(r.localOnly);
+  const uploadedCount = (r.attachments || []).filter(a => a.url || a.path).length;
+  const attText = uploadedCount
+    ? `${uploadedCount} ملف مرفوع (${r.attachments.filter(a => a.url || a.path).map(a => a.name).join('، ')})`
+    : (r.skippedFiles ? 'لم تُرفع الملفات — يمكنك إرسالها عبر WhatsApp أو البريد الإلكتروني' : 'لا توجد');
+
+  const headline = isLocal ? 'الطلب جاهز — أرسِله الآن لتأكيد الاستلام' : 'تم استلام طلبك بنجاح';
+  const closingText = isLocal
+    ? `شكراً لاختياركم <strong>THE W – Architecture & Design</strong>.<br>تعذّر إرسال الطلب تلقائياً في الوقت الحالي، لذا يرجى الضغط على <strong>إرسال الطلب عبر WhatsApp</strong> أو البريد الإلكتروني حتى يصلنا مباشرة.`
+    : `شكراً لاختياركم <strong>THE W – Architecture & Design</strong>.<br>لقد وصلنا طلبكم بنجاح وتم تسجيله برقم <strong dir="ltr">${esc(code)}</strong>. سيقوم فريقنا الآن بالاطلاع على المعلومات المقدمة وتحديد طبيعة الخدمة والتفاصيل الضرورية، ثم التواصل معكم بشأن الخطوة التالية وعرض السعر.`;
+  const waBtnLabel = isLocal ? 'إرسال الطلب عبر WhatsApp' : 'مشاركة نسخة عبر WhatsApp';
+  const mailBtnLabel = isLocal ? 'إرسال الطلب عبر البريد' : 'إرسال نسخة عبر البريد';
+
   return `
     <div class="devis-head" style="padding:1.6rem 2.2rem">
       <span class="devis-brand-tag">THE W – ARCHITECTURE & DESIGN</span>
-      <div style="font-size:.82rem;color:var(--taupe-light)">رقم الطلب: <strong dir="ltr">${esc(r.id)}</strong></div>
+      <div style="font-size:.82rem;color:var(--taupe-light)">رقم الطلب: <strong dir="ltr">${esc(code)}</strong></div>
     </div>
     <div class="devis-done">
       <div class="done-icon">${SVG.check}</div>
-      <h3>تم تجهيز طلبك بنجاح</h3>
-      <div class="devis-closing">
-        شكراً لاختياركم <strong>THE W – Architecture & Design</strong>.<br>
-        بعد استلام طلبكم، سيتم الاطلاع على المعلومات المقدمة وتحديد طبيعة الخدمة والتفاصيل الضرورية، ثم التواصل معكم بشأن الخطوة التالية وعرض السعر.
-      </div>
+      <h3>${headline}</h3>
+      <div class="devis-closing">${closingText}</div>
+      ${isLocal ? '' : '<p style="font-size:.82rem;color:var(--taupe-dark);margin:-.6rem 0 .9rem">إجراء اختياري: يمكنك الاحتفاظ بنسخة من ملخص طلبك أو فتح محادثة مباشرة معنا.</p>'}
       <div class="done-actions">
-        <button type="button" class="btn btn-wa" onclick="openWA(formatDevisMessage(lastSubmitted))">${SVG.wa}إرسال الطلب عبر WhatsApp</button>
-        <button type="button" class="btn btn-dark" onclick="sendDevisEmail()">إرسال عبر البريد الإلكتروني</button>
+        <button type="button" class="btn btn-wa" onclick="openWA(formatDevisMessage(lastSubmitted))">${SVG.wa}${waBtnLabel}</button>
+        <button type="button" class="btn btn-dark" onclick="sendDevisEmail()">${mailBtnLabel}</button>
         <button type="button" class="btn btn-outline-dark" onclick="copyText(formatDevisMessage(lastSubmitted), 'تم نسخ ملخص الطلب')">نسخ ملخص الطلب</button>
       </div>
       <div class="summary-box">
@@ -524,17 +695,16 @@ function renderDevisDone(r) {
         <div class="summary-row"><strong>نوع المشروع</strong><span dir="ltr" style="text-align:right">${esc(r.projectType)}</span></div>
         <div class="summary-row"><strong>موقع المشروع</strong><span>${esc(r.location)}</span></div>
         <div class="summary-row"><strong>الوضعية الحالية</strong><span>${esc(r.projectStatus)}</span></div>
-        <div class="summary-row"><strong>الخدمات المطلوبة</strong><span>${esc(r.services.join(' • '))}</span></div>
+        <div class="summary-row"><strong>الخدمات المطلوبة</strong><span>${esc((r.services || []).join(' • '))}</span></div>
         <div class="summary-row"><strong>نطاق الخدمات</strong><span>${esc(r.serviceScope)}</span></div>
         <div class="summary-row"><strong>شرح الطلب</strong><span>${esc(r.description)}</span></div>
-        <div class="summary-row"><strong>الوثائق المتوفرة</strong><span>${esc(r.hasDocs)}${r.files.length ? ' — ' + esc(r.files.join('، ')) : ''}</span></div>
+        <div class="summary-row"><strong>الوثائق / الملفات</strong><span>${esc(r.hasDocs)} — ${esc(attText)}</span></div>
         <div class="summary-row"><strong>موعد البدء</strong><span>${esc(r.startWhen)}</span></div>
         <div class="summary-row"><strong>أجل الإنهاء</strong><span>${esc(r.deadline)}</span></div>
         <div class="summary-row"><strong>وسيلة التواصل المفضلة</strong><span>${esc(r.commPref)}</span></div>
         <div class="summary-row"><strong>مصدر المعرفة بنا</strong><span>${esc(r.source)}</span></div>
       </div>
       <div class="done-secondary">
-        <button type="button" class="text-link-btn" onclick="editSubmittedDevis()">تعديل الإجابات</button>
         <button type="button" class="text-link-btn" onclick="startFreshDevis()">تقديم طلب جديد</button>
         <button type="button" class="text-link-btn" onclick="goPage('home')">العودة للرئيسية</button>
       </div>
@@ -543,21 +713,18 @@ function renderDevisDone(r) {
 
 function sendDevisEmail() {
   if (!lastSubmitted) return;
-  const subject = `Demande de service ${lastSubmitted.id} - ${lastSubmitted.fullName}`;
+  const code = lastSubmitted.requestCode || lastSubmitted.id;
+  const subject = `Demande de service ${code} - ${lastSubmitted.fullName}`;
   const body = formatDevisMessage(lastSubmitted).replace(/\*/g, '');
   window.location.href = `mailto:${encodeURIComponent(D.contact.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-function editSubmittedDevis() {
-  formState.submitted = false;
-  formState.step = 6;
-  renderDevis();
-}
-
 function startFreshDevis() {
   formState = blankDraft();
+  selectedFiles = [];
   maxStepReached = 1;
   lastSubmitted = null;
+  submitErrorMsg = '';
   localStorage.removeItem('tw_draft');
   renderDevis();
 }
